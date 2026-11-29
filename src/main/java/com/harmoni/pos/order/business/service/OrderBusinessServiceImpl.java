@@ -3,9 +3,11 @@ package com.harmoni.pos.order.business.service;
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.business.service.promotion.OrderPromotionService;
 import com.harmoni.pos.order.component.CallerScope;
+import com.harmoni.pos.order.component.CallerScopeContext;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
 import com.harmoni.pos.order.exception.ScopeAccessDeniedException;
 import com.harmoni.pos.order.model.CalculatedOrder;
+import com.harmoni.pos.order.model.OrderBatch;
 import com.harmoni.pos.order.model.OrderCustomer;
 import com.harmoni.pos.order.model.OrderDetail;
 import com.harmoni.pos.order.model.OrderDetailSku;
@@ -14,8 +16,10 @@ import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.OrderStatus;
 import com.harmoni.pos.order.model.dto.OrderDto;
+import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
 import com.harmoni.pos.order.model.dto.UserDto;
 import com.harmoni.pos.order.model.dto.pricing.OrderItemDiscountSnapshotDto;
+import com.harmoni.pos.order.service.OrderBatchService;
 import com.harmoni.pos.order.service.OrderCustomerService;
 import com.harmoni.pos.order.service.OrderDetailService;
 import com.harmoni.pos.order.service.OrderItemDiscountService;
@@ -23,6 +27,7 @@ import com.harmoni.pos.order.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ObjectUtils;
 
 import java.math.BigDecimal;
@@ -31,6 +36,7 @@ import java.time.ZoneId;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -72,6 +78,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
     private static final long DAY_MILLIS = 24L * 60 * 60 * 1000;
 
     private final OrderService orderService;
+    private final OrderBatchService orderBatchService;
     private final OrderDetailService orderDetailService;
     private final UserService userService;
     private final OrderPromotionService orderPromotionService;
@@ -211,6 +218,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         CalculatedOrder calculated = calculateWithPromotions(orderDto, username);
         Order order = calculated.order();
         order.setStatus(OrderStatus.CONFIRMED);
+        order.setCreatedBy(username);
         Order persisted = orderService.insertWithIdempotency(order, idempotencyKey);
         if (persisted == order) {
             recordPromotionAudit(calculated);
@@ -219,6 +227,90 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
             log.debug("Idempotency key {} replayed, not recording promotions again", idempotencyKey);
         }
         return persisted;
+    }
+
+    /**
+     * Appends a batch of order items to an existing order, ensuring idempotency.
+     *
+     * @param request        the request containing order ID and new order details
+     * @param username       the username used to get user/store context
+     * @param idempotencyKey the client-supplied idempotency key, may be {@code null}
+     * @return the updated order with the new batch of items
+     */
+    @Override
+    @Transactional(transactionManager = "transactionSQLTransactionManager")
+    public Order appendBatch(OrderItemsRequestDto request, String username, String idempotencyKey) {
+        Integer orderId = request == null ? null : request.getOrderId();
+        if (orderId == null || orderId <= 0) {
+            throw new BusinessBadRequestException("exception.order.id.badRequest.invalid", null);
+        }
+        if (ObjectUtils.isEmpty(request.getOrderDetailDtos())) {
+            throw new BusinessBadRequestException("exception.order.batch.items.empty", null);
+        }
+
+        Order order = orderService.selectByPrimaryKey(orderId);
+        CallerScope scope = CallerScopeContext.current();
+        if (scope != null && !scope.isGlobal()) {
+            Integer storeId = order.getStoreId();
+            if (storeId == null || !scope.canAccessStore(storeId)) {
+                throw new ScopeAccessDeniedException("Order is outside the caller's scope");
+            }
+        }
+        if (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.VOID) {
+            throw new BusinessBadRequestException("exception.order.batch.status.invalid", null);
+        }
+        if (orderBatchService.findByIdempotencyKey(orderId, idempotencyKey) != null) {
+            return orderService.selectByIdWithPayment(orderId);
+        }
+
+        UserDto userDto = userService.getUserDetail(username);
+        List<OrderDetail> newDetails = orderDetailService.populateOrderDetail(
+                request.getOrderDetailDtos(), userDto.getStore().getId(), username);
+        Order batchOrder = new Order()
+                .setStore(userDto.getStore())
+                .setOrderDetails(newDetails);
+        calculateSubtotal(batchOrder);
+        CalculatedOrder calculated = orderPromotionService.applyPromotions(batchOrder, userDto, username);
+
+        int nextBatchNumber = orderBatchService.selectByOrderId(orderId).stream()
+                .map(OrderBatch::getBatchNumber)
+                .filter(Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .max()
+                .orElse(0) + 1;
+        Date now = new Date(System.currentTimeMillis());
+        OrderBatch batch = new OrderBatch()
+                .setOrderId(orderId)
+                .setBatchNumber(nextBatchNumber)
+                .setStatus(OrderStatus.CONFIRMED.name())
+                .setCreatedAt(now)
+                .setCreatedBy(username)
+                .setConfirmedAt(now)
+                .setConfirmedBy(username);
+        OrderBatch inserted = orderBatchService.insertWithIdempotency(batch, idempotencyKey);
+        if (inserted != batch) {
+            return orderService.selectByIdWithPayment(orderId);
+        }
+
+        for (OrderDetail detail : newDetails) {
+            detail.setOrderId(orderId);
+            detail.setOrderBatchId(inserted.getId());
+            detail.setCreatedAt(now);
+        }
+        orderDetailService.insertBulk(newDetails);
+
+        BigDecimal addedSubTotal = newDetails.stream()
+                .map(detail -> Optional.ofNullable(detail.getAmount()).orElse(BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        order.setSubTotal(Optional.ofNullable(order.getSubTotal()).orElse(BigDecimal.ZERO).add(addedSubTotal));
+        order.setDiscountTotal(Optional.ofNullable(order.getDiscountTotal()).orElse(BigDecimal.ZERO)
+                .add(Optional.ofNullable(calculated.totalDiscount()).orElse(BigDecimal.ZERO)));
+        calculateServiceCharge(order);
+        calculateGrandTotal(order);
+        order.setUpdatedAt(now);
+        orderService.updateByPrimaryKey(order);
+        recordPromotionAudit(calculated);
+        return orderService.selectByIdWithPayment(orderId);
     }
 
     /**
@@ -335,6 +427,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         order.setStatus(OrderStatus.VOID);
         order.setUpdatedAt(new Date(System.currentTimeMillis()));
         orderService.voidOrderById(order);
+        orderBatchService.voidByOrderId(orderId);
         return order;
     }
 
@@ -370,6 +463,22 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         Timestamp until = dailyRange[1];
 
         return orderService.selectByStoreId(userDto.getStore().getId(), from, until);
+    }
+
+    @Override
+    public List<Order> getTableOrders(String username, String tableNumber) {
+        if (tableNumber == null || tableNumber.isBlank()) {
+            return List.of();
+        }
+        UserDto userDto = userService.getUserDetail(username);
+        ZoneId zoneId = ZoneId.of(userDto.getStore().getTimeZone());
+        Timestamp[] dailyRange = getDailyTimeRange(zoneId);
+        return orderService.selectIdsByTableNumber(
+                        userDto.getStore().getId(), tableNumber, dailyRange[0], dailyRange[1])
+                .stream()
+                .filter(Objects::nonNull)
+                .map(orderService::selectByPrimaryKey)
+                .collect(Collectors.toList());
     }
 
     /**

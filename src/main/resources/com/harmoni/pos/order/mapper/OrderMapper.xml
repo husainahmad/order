@@ -89,6 +89,17 @@
     order by o.id desc
   </select>
 
+  <select id="selectIdsByTableNumber" resultType="java.lang.Integer">
+    select o.id
+    from orders o
+    where o.store_id = #{storeId,jdbcType=INTEGER}
+      and o.table_number = #{tableNumber,jdbcType=VARCHAR}
+      and o.status &lt;&gt; 'VOID'
+      and o.created_at between #{from,javaType=java.sql.Timestamp,jdbcType=TIMESTAMP}
+        and #{until,javaType=java.sql.Timestamp,jdbcType=TIMESTAMP}
+    order by o.id desc
+  </select>
+
   <!--
     One page of orders, newest first.
 

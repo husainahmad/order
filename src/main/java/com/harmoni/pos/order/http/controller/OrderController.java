@@ -4,6 +4,7 @@ import com.harmoni.pos.order.business.service.OrderBusinessService;
 import com.harmoni.pos.order.component.CallerScopeContext;
 import com.harmoni.pos.order.http.response.RestAPIResponse;
 import com.harmoni.pos.order.model.dto.OrderDto;
+import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,28 @@ public class OrderController {
                 .data(orderBusinessService.confirm(orderDto, username, idempotencyKey))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/items")
+    @PreAuthorize("hasAnyAuthority('order:view', 'terminal:view', 'availability:view', 'rbac:manage')")
+    public ResponseEntity<RestAPIResponse> appendOrderItems(@Valid @RequestBody OrderItemsRequestDto request,
+                                                            @RequestHeader("X-Username") String username,
+                                                            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        RestAPIResponse restAPIResponse = RestAPIResponse.builder()
+                .data(orderBusinessService.appendBatch(request, username, idempotencyKey))
+                .build();
+        return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
+    }
+
+    @GetMapping("/table/{tableNumber}")
+    @PreAuthorize("hasAnyAuthority('order:view', 'terminal:view', 'availability:view', 'rbac:manage')")
+    public ResponseEntity<RestAPIResponse> getTableOrders(
+            @RequestHeader("X-Username") String username,
+            @PathVariable String tableNumber) {
+        RestAPIResponse restAPIResponse = RestAPIResponse.builder()
+                .data(orderBusinessService.getTableOrders(username, tableNumber))
+                .build();
+        return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
     }
 
     /**

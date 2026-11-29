@@ -4,6 +4,7 @@ import com.harmoni.pos.order.exception.BusinessNoContentRequestException;
 import com.harmoni.pos.order.mapper.OrderMapper;
 import com.harmoni.pos.order.mapper.OrderTransactionOutboxMapper;
 import com.harmoni.pos.order.model.Order;
+import com.harmoni.pos.order.model.OrderBatch;
 import com.harmoni.pos.order.model.OrderDetail;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
 import com.harmoni.pos.order.model.OrderDetailCustomizationOption;
@@ -43,6 +44,9 @@ class OrderServiceImplTest {
     @Mock
     private OrderTransactionOutboxMapper outboxMapper;
 
+    @Mock
+    private OrderBatchService orderBatchService;
+
     @InjectMocks
     private OrderServiceImpl orderService;
 
@@ -74,6 +78,7 @@ class OrderServiceImplTest {
         var order = new Order()
                 .setId(1)
                 .setOrderDetails(List.of(orderDetail));
+        stubBatchInsert();
         when(orderMapper.insert(order)).thenReturn(1);
 
         int result = orderService.insert(order);
@@ -83,6 +88,30 @@ class OrderServiceImplTest {
         assertNotNull(orderDetail.getCreatedAt());
         assertEquals(order.getId(), orderDetail.getOrderId());
         verify(orderDetailService).insertBulk(order.getOrderDetails());
+    }
+
+    @Test
+    void insert_shouldCreateConfirmedBatchOneAndTagDetails() {
+        var detail = new OrderDetail().setId(1);
+        var order = new Order()
+                .setId(7)
+                .setCreatedBy("cashier")
+                .setOrderDetails(List.of(detail));
+        stubBatchInsert();
+        when(orderMapper.insert(order)).thenReturn(1);
+
+        orderService.insert(order);
+
+        ArgumentCaptor<OrderBatch> captor = ArgumentCaptor.forClass(OrderBatch.class);
+        verify(orderBatchService).insert(captor.capture());
+        OrderBatch batch = captor.getValue();
+        assertEquals(7, batch.getOrderId().intValue());
+        assertEquals(1, batch.getBatchNumber().intValue());
+        assertEquals("CONFIRMED", batch.getStatus());
+        assertEquals("cashier", batch.getCreatedBy());
+        assertEquals("cashier", batch.getConfirmedBy());
+        assertNotNull(batch.getConfirmedAt());
+        assertEquals(500, detail.getOrderBatchId().intValue());
     }
 
     @Test
@@ -116,6 +145,45 @@ class OrderServiceImplTest {
     }
 
     @Test
+    void selectIdsByTableNumber_shouldDelegate() {
+        var from = Timestamp.valueOf(LocalDateTime.now().minusDays(1));
+        var until = Timestamp.valueOf(LocalDateTime.now());
+        var expected = List.of(2, 1);
+        when(orderMapper.selectIdsByTableNumber(1, "2", from, until)).thenReturn(expected);
+
+        List<Integer> actual = orderService.selectIdsByTableNumber(1, "2", from, until);
+
+        assertEquals(expected, actual);
+    }
+
+    @Test
+    void selectIdsByTableNumber_shouldRejectBlankTableNumber() {
+        assertTrue(orderService.selectIdsByTableNumber(1, " ", null, null).isEmpty());
+        verifyNoInteractions(orderMapper);
+    }
+
+    @Test
+    void selectByStoreId_shouldFetchBatchesForAllOrdersInOneCall() {
+        var from = Timestamp.valueOf(LocalDateTime.now().minusDays(1));
+        var until = Timestamp.valueOf(LocalDateTime.now());
+        var first = new Order().setId(1);
+        var second = new Order().setId(2);
+        when(orderMapper.selectByStoreId(1, from, until)).thenReturn(List.of(first, second));
+        when(orderBatchService.selectByOrderIds(List.of(1, 2))).thenReturn(List.of(
+                new OrderBatch().setOrderId(1).setBatchNumber(1),
+                new OrderBatch().setOrderId(2).setBatchNumber(1),
+                new OrderBatch().setOrderId(2).setBatchNumber(2)));
+
+        orderService.selectByStoreId(1, from, until);
+
+        verify(orderBatchService).selectByOrderIds(List.of(1, 2));
+        verify(orderBatchService, never()).selectByOrderId(any());
+        assertEquals(1, first.getOrderBatches().size());
+        assertEquals(2, second.getOrderBatches().size());
+        assertEquals(2, second.getOrderBatches().get(1).getBatchNumber().intValue());
+    }
+
+    @Test
     void updateByPrimaryKey_shouldReturnAffectedRows() {
         var order = new Order().setId(1);
         when(orderMapper.updateByPrimaryKey(order)).thenReturn(1);
@@ -140,6 +208,7 @@ class OrderServiceImplTest {
         var order = new Order()
                 .setId(1)
                 .setOrderDetails(List.of(new OrderDetail().setId(1)));
+        stubBatchInsert();
         when(orderMapper.insert(order)).thenReturn(1);
 
         Order result = orderService.insertWithIdempotency(order, null);
@@ -159,6 +228,7 @@ class OrderServiceImplTest {
                 .setStoreId(3)
                 .setGrandTotal(new BigDecimal("12.50"))
                 .setOrderDetails(List.of(detail));
+        stubBatchInsert();
         when(orderMapper.insert(order)).thenReturn(1);
 
         orderService.insertWithIdempotency(order, null);
@@ -176,6 +246,7 @@ class OrderServiceImplTest {
                 .setId(1)
                 .setOrderDetails(List.of(new OrderDetail().setId(1)));
         when(orderMapper.selectByIdempotencyKey("idem-1")).thenReturn(null);
+        stubBatchInsert();
         when(orderMapper.insert(order)).thenReturn(1);
 
         Order result = orderService.insertWithIdempotency(order, "idem-1");
@@ -218,6 +289,7 @@ class OrderServiceImplTest {
         var order = new Order()
                 .setId(1)
                 .setOrderDetails(List.of(new OrderDetail().setId(1)));
+        stubBatchInsert();
         when(orderMapper.insert(order)).thenReturn(1);
 
         Order result = orderService.insertWithIdempotency(order, "   ");
@@ -225,6 +297,14 @@ class OrderServiceImplTest {
         assertNull(result.getIdempotencyKey());
         verify(orderMapper, never()).selectByIdempotencyKey(any());
         verify(orderMapper).insert(order);
+    }
+
+    private void stubBatchInsert() {
+        when(orderBatchService.insert(any(OrderBatch.class))).thenAnswer(invocation -> {
+            OrderBatch batch = invocation.getArgument(0);
+            batch.setId(500);
+            return batch;
+        });
     }
 
     private static Order orderWithDetails(int orderId, Integer... detailIds) {

@@ -12,6 +12,7 @@ import com.harmoni.pos.order.model.OrderPayment;
 import com.harmoni.pos.order.model.OrderStatus;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderDetailDto;
+import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -103,6 +104,30 @@ class OrderControllerTest {
     }
 
     @Test
+    void appendOrderItems_shouldReturnUpdatedOrderAndForwardKey() throws Exception {
+        var request = new OrderItemsRequestDto();
+        request.setOrderId(42);
+        request.setOrderDetailDtos(List.of(new OrderDetailDto()));
+        var order = new Order()
+                .setId(42)
+                .setStatus(OrderStatus.CONFIRMED)
+                .setOrderBatches(List.of());
+
+        when(orderBusinessService.appendBatch(any(OrderItemsRequestDto.class), anyString(), any()))
+                .thenReturn(order);
+
+        mockMvc.perform(post("/api/v1/order/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Username", "test-user")
+                        .header("Idempotency-Key", "batch-key-1")
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(42));
+
+        verify(orderBusinessService).appendBatch(any(OrderItemsRequestDto.class), anyString(), eq("batch-key-1"));
+    }
+
+    @Test
     void printOrder_shouldReturn200() throws Exception {
         var orderDetailDto = new OrderDetailDto();
         orderDetailDto.setProductId(1);
@@ -140,7 +165,19 @@ class OrderControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].id").value(1))
-                .andExpect(jsonPath("$.data[1].id").value(2));
+                 .andExpect(jsonPath("$.data[1].id").value(2));
+    }
+
+    @Test
+    void getTableOrders_shouldReturn200() throws Exception {
+        var orders = List.of(new Order().setId(7).setOrderNo("ORD1-007"));
+        when(orderBusinessService.getTableOrders(anyString(), eq("2"))).thenReturn(orders);
+
+        mockMvc.perform(get("/api/v1/order/table/2")
+                        .header("X-Username", "test-user"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(7));
     }
 
     @Test

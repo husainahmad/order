@@ -4,10 +4,12 @@ import com.harmoni.pos.order.exception.BusinessNoContentRequestException;
 import com.harmoni.pos.order.mapper.OrderMapper;
 import com.harmoni.pos.order.mapper.OrderTransactionOutboxMapper;
 import com.harmoni.pos.order.model.Order;
+import com.harmoni.pos.order.model.OrderBatch;
 import com.harmoni.pos.order.model.OrderDetail;
 import com.harmoni.pos.order.model.OrderDetailSku;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
 import com.harmoni.pos.order.model.OrderTransactionOutbox;
+import com.harmoni.pos.order.model.OrderStatus;
 import com.harmoni.pos.order.model.dto.TransactionEventPayload;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +47,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderDetailService orderDetailService;
     private final OrderDetailCustomizationService orderDetailCustomizationService;
     private final OrderTransactionOutboxMapper outboxMapper;
+    private final OrderBatchService orderBatchService;
 
     /**
      * Generates a unique order number based on the store ID, current timestamp, and a random string.
@@ -82,9 +85,20 @@ public class OrderServiceImpl implements OrderService {
         order.setCreatedAt(new Date(System.currentTimeMillis()));
         int rowCount = orderMapper.insert(order);
         log.debug("{} Order Created ", rowCount);
+        Date now = new Date(System.currentTimeMillis());
+        OrderBatch batch = new OrderBatch()
+                .setOrderId(order.getId())
+                .setBatchNumber(1)
+                .setStatus(OrderStatus.CONFIRMED.name())
+                .setCreatedAt(now)
+                .setCreatedBy(order.getCreatedBy())
+                .setConfirmedAt(now)
+                .setConfirmedBy(order.getCreatedBy());
+        orderBatchService.insert(batch);
         for (OrderDetail orderDetail : order.getOrderDetails()) {
             orderDetail.setOrderId(order.getId());
-            orderDetail.setCreatedAt(new Date(System.currentTimeMillis()));
+            orderDetail.setOrderBatchId(batch.getId());
+            orderDetail.setCreatedAt(now);
         }
         orderDetailService.insertBulk(order.getOrderDetails());
         return rowCount;
@@ -156,6 +170,7 @@ public class OrderServiceImpl implements OrderService {
                     BusinessNoContentRequestException.NO_CONTENT, null);
         }
         attachCustomizations(List.of(order));
+        attachBatches(List.of(order));
         return order;
     }
 
@@ -167,6 +182,7 @@ public class OrderServiceImpl implements OrderService {
                     BusinessNoContentRequestException.NO_CONTENT, null);
         }
         attachCustomizations(List.of(order));
+        attachBatches(List.of(order));
         return order;
     }
 
@@ -181,6 +197,7 @@ public class OrderServiceImpl implements OrderService {
         Order order = orderMapper.selectByIdempotencyKey(idempotencyKey);
         if (order != null) {
             attachCustomizations(List.of(order));
+            attachBatches(List.of(order));
         }
         return order;
     }
@@ -197,7 +214,17 @@ public class OrderServiceImpl implements OrderService {
     public List<Order> selectByStoreId(Integer storeId, Timestamp from, Timestamp until) {
         List<Order> orders = orderMapper.selectByStoreId(storeId, from, until);
         attachCustomizations(orders);
+        attachBatches(orders);
         return orders;
+    }
+
+    @Override
+    public List<Integer> selectIdsByTableNumber(Integer storeId, String tableNumber,
+                                                Timestamp from, Timestamp until) {
+        if (storeId == null || tableNumber == null || tableNumber.isBlank()) {
+            return List.of();
+        }
+        return orderMapper.selectIdsByTableNumber(storeId, tableNumber, from, until);
     }
 
     /**
@@ -211,6 +238,7 @@ public class OrderServiceImpl implements OrderService {
                                             Integer beforeId, int limit) {
         List<Order> orders = orderMapper.selectByStoreIdPaged(storeId, from, until, beforeId, limit);
         attachCustomizations(orders);
+        attachBatches(orders);
         return orders;
     }
 
@@ -232,6 +260,34 @@ public class OrderServiceImpl implements OrderService {
      *
      * @param orders the orders just read, each already carrying its lines
      */
+    private void attachBatches(List<Order> orders) {
+        if (ObjectUtils.isEmpty(orders)) {
+            return;
+        }
+        List<Integer> orderIds = orders.stream()
+                .filter(Objects::nonNull)
+                .map(Order::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (orderIds.isEmpty()) {
+            return;
+        }
+        List<OrderBatch> batches = orderBatchService.selectByOrderIds(orderIds);
+        Map<Integer, List<OrderBatch>> byOrderId = ObjectUtils.isEmpty(batches)
+                ? Map.of()
+                : batches.stream()
+                        .filter(Objects::nonNull)
+                        .filter(batch -> batch.getOrderId() != null)
+                        .collect(Collectors.groupingBy(OrderBatch::getOrderId));
+        for (Order order : orders) {
+            if (order == null || order.getId() == null) {
+                continue;
+            }
+            order.setOrderBatches(byOrderId.getOrDefault(order.getId(), List.of()));
+        }
+    }
+
     private void attachCustomizations(List<Order> orders) {
         if (ObjectUtils.isEmpty(orders)) {
             return;

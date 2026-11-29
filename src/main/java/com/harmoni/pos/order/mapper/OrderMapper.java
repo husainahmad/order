@@ -17,6 +17,11 @@ public interface OrderMapper {
     Order selectByIdempotencyKey(String idempotencyKey);
     List<Order> selectByStoreId(Integer storeId, Timestamp from, Timestamp until);
 
+    List<Integer> selectIdsByTableNumber(@Param("storeId") Integer storeId,
+                                         @Param("tableNumber") String tableNumber,
+                                         @Param("from") Timestamp from,
+                                         @Param("until") Timestamp until);
+
     /**
      * One page of a store's orders, newest first, using a keyset cursor.
      * <p>

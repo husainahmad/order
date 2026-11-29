@@ -1,5 +1,6 @@
 package com.harmoni.pos.order.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.harmoni.pos.order.model.dto.StoreDto;
 import lombok.Data;
@@ -37,10 +38,13 @@ public class Order {
     private String tableNumber;
     private Integer storeServiceTypesId;
     private List<OrderDetail> orderDetails;
+    private List<OrderBatch> orderBatches;
     private OrderStatus status;
     private OrderPayment orderPayment;
     private String remark;
     private String idempotencyKey;
+    @JsonIgnore
+    private String createdBy;
     private Date createdAt;
     private Date updatedAt;
 }

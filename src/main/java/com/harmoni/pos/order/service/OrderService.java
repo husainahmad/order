@@ -15,6 +15,9 @@ public interface OrderService {
     Order findByIdempotencyKey(String idempotencyKey);
     List<Order> selectByStoreId(Integer storeId, Timestamp from, Timestamp until);
 
+    List<Integer> selectIdsByTableNumber(Integer storeId, String tableNumber,
+                                         Timestamp from, Timestamp until);
+
     /**
      * One page of a store's orders, newest first.
      *

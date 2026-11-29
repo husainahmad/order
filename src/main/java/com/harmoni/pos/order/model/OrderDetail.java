@@ -14,6 +14,7 @@ import java.util.List;
 public class OrderDetail {
     private Integer id;
     private Integer orderId;
+    private Integer orderBatchId;
     private Integer productId;
     private String productName;
     private Integer categoryId;

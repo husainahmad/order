@@ -2,8 +2,10 @@ package com.harmoni.pos.order.business.service;
 
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.business.service.promotion.OrderPromotionService;
+import com.harmoni.pos.order.exception.BusinessBadRequestException;
 import com.harmoni.pos.order.model.CalculatedOrder;
 import com.harmoni.pos.order.model.Order;
+import com.harmoni.pos.order.model.OrderBatch;
 import com.harmoni.pos.order.model.OrderDetail;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
 import com.harmoni.pos.order.model.OrderDetailCustomizationOption;
@@ -13,9 +15,11 @@ import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.OrderStatus;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderDetailDto;
+import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
 import com.harmoni.pos.order.model.dto.StoreDto;
 import com.harmoni.pos.order.model.dto.UserDto;
 import com.harmoni.pos.order.model.dto.pricing.OrderItemDiscountSnapshotDto;
+import com.harmoni.pos.order.service.OrderBatchService;
 import com.harmoni.pos.order.service.OrderCustomerService;
 import com.harmoni.pos.order.service.OrderDetailService;
 import com.harmoni.pos.order.service.OrderItemDiscountService;
@@ -42,6 +46,9 @@ class OrderBusinessServiceImplTest {
 
     @Mock
     private OrderService orderService;
+
+    @Mock
+    private OrderBatchService orderBatchService;
 
     @Mock
     private OrderDetailService orderDetailService;
@@ -452,6 +459,96 @@ class OrderBusinessServiceImplTest {
     }
 
     @Test
+    void appendBatch_shouldCreateNextBatchUpdateTotalsAndReturnOrder() {
+        var username = "test-user";
+        var request = new OrderItemsRequestDto();
+        request.setOrderId(42);
+        request.setOrderDetailDtos(List.of(new OrderDetailDto()));
+        var existing = new Order()
+                .setId(42)
+                .setStoreId(5)
+                .setStatus(OrderStatus.CONFIRMED)
+                .setSubTotal(new BigDecimal("100.00"))
+                .setDiscountTotal(new BigDecimal("10.00"))
+                .setGrandTotal(new BigDecimal("90.00"));
+        var addedDetail = new OrderDetail().setAmount(new BigDecimal("50.00"));
+
+        when(orderService.selectByPrimaryKey(42)).thenReturn(existing);
+        when(orderBatchService.findByIdempotencyKey(42, "idem-2")).thenReturn(null);
+        when(userService.getUserDetail(username)).thenReturn(userDto());
+        when(orderDetailService.populateOrderDetail(anyList(), eq(5), eq(username)))
+                .thenReturn(List.of(addedDetail));
+        when(orderPromotionService.applyPromotions(any(), any(), eq(username)))
+                .thenAnswer(invocation -> {
+                    Order priced = invocation.getArgument(0);
+                    priced.setDiscountTotal(new BigDecimal("5.00"));
+                    return new CalculatedOrder(priced, List.of(), new BigDecimal("5.00"));
+                });
+        when(orderBatchService.selectByOrderId(42))
+                .thenReturn(List.of(new OrderBatch().setOrderId(42).setBatchNumber(1)));
+        when(orderBatchService.insertWithIdempotency(any(OrderBatch.class), eq("idem-2")))
+                .thenAnswer(invocation -> {
+                    OrderBatch batch = invocation.getArgument(0);
+                    batch.setId(77);
+                    return batch;
+                });
+        when(orderService.selectByIdWithPayment(42)).thenReturn(existing);
+
+        Order result = orderBusinessService.appendBatch(request, username, "idem-2");
+
+        ArgumentCaptor<OrderBatch> captor = ArgumentCaptor.forClass(OrderBatch.class);
+        verify(orderBatchService).insertWithIdempotency(captor.capture(), eq("idem-2"));
+        OrderBatch batch = captor.getValue();
+        assertEquals(2, batch.getBatchNumber().intValue());
+        assertEquals("CONFIRMED", batch.getStatus());
+        assertEquals(username, batch.getCreatedBy());
+        assertEquals(username, batch.getConfirmedBy());
+        assertEquals(77, addedDetail.getOrderBatchId().intValue());
+        verify(orderDetailService).insertBulk(List.of(addedDetail));
+        verify(orderService).updateByPrimaryKey(existing);
+        assertEquals(new BigDecimal("150.00"), existing.getSubTotal());
+        assertEquals(new BigDecimal("15.00"), existing.getDiscountTotal());
+        assertEquals(new BigDecimal("135.00"), existing.getGrandTotal());
+        assertSame(existing, result);
+        verify(orderService, never()).insert(any());
+    }
+
+    @Test
+    void appendBatch_whenIdempotencyKeyReplays_shouldNotInsertAgain() {
+        var username = "test-user";
+        var request = new OrderItemsRequestDto();
+        request.setOrderId(42);
+        request.setOrderDetailDtos(List.of(new OrderDetailDto()));
+        var existing = new Order().setId(42).setStatus(OrderStatus.CONFIRMED);
+
+        when(orderService.selectByPrimaryKey(42)).thenReturn(existing);
+        when(orderBatchService.findByIdempotencyKey(42, "idem-2"))
+                .thenReturn(new OrderBatch().setId(77).setBatchNumber(2));
+        when(orderService.selectByIdWithPayment(42)).thenReturn(existing);
+
+        Order result = orderBusinessService.appendBatch(request, username, "idem-2");
+
+        assertSame(existing, result);
+        verify(orderDetailService, never()).populateOrderDetail(any(), anyInt(), anyString());
+        verify(orderBatchService, never()).insertWithIdempotency(any(), anyString());
+    }
+
+    @Test
+    void appendBatch_whenOrderPaid_shouldReject() {
+        var request = new OrderItemsRequestDto();
+        request.setOrderId(42);
+        request.setOrderDetailDtos(List.of(new OrderDetailDto()));
+        when(orderService.selectByPrimaryKey(42))
+                .thenReturn(new Order().setId(42).setStatus(OrderStatus.PAID));
+
+        BusinessBadRequestException exception = assertThrows(BusinessBadRequestException.class,
+                () -> orderBusinessService.appendBatch(request, "test-user", null));
+
+        assertEquals("exception.order.batch.status.invalid", exception.getMessage());
+        verify(orderBatchService, never()).insertWithIdempotency(any(), any());
+    }
+
+    @Test
     void confirm_shouldRecordThePromotionAuditOnceTheOrderLinesExist() {
         var username = "test-user";
         var orderDto = new OrderDto();
@@ -729,6 +826,7 @@ class OrderBusinessServiceImplTest {
         assertEquals(OrderStatus.VOID, result.getStatus());
         assertNotNull(result.getUpdatedAt());
         verify(orderService).voidOrderById(existingOrder);
+        verify(orderBatchService).voidByOrderId(1);
     }
 
     @Test
@@ -743,6 +841,26 @@ class OrderBusinessServiceImplTest {
         List<Order> result = orderBusinessService.getDailyListByStore(username);
 
         assertEquals(1, result.size());
+    }
+
+    @Test
+    void getTableOrders_shouldHydrateTodaysOrdersForTable() {
+        when(userService.getUserDetail("test-user")).thenReturn(userDto());
+        when(orderService.selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class)))
+                .thenReturn(List.of(9, 10));
+        when(orderService.selectByPrimaryKey(9)).thenReturn(new Order().setId(9));
+        when(orderService.selectByPrimaryKey(10)).thenReturn(new Order().setId(10));
+
+        List<Order> result = orderBusinessService.getTableOrders("test-user", "2");
+
+        assertEquals(List.of(9, 10), result.stream().map(Order::getId).toList());
+        verify(orderService).selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class));
+    }
+
+    @Test
+    void getTableOrders_shouldRejectBlankTableNumber() {
+        assertTrue(orderBusinessService.getTableOrders("test-user", " ").isEmpty());
+        verifyNoInteractions(userService, orderService);
     }
 
     /**

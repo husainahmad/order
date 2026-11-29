@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.harmoni.pos.order.mapper.OrderBatchMapper">
+  <resultMap id="BaseResultMap" type="com.harmoni.pos.order.model.OrderBatch">
+    <id column="ob_id" jdbcType="INTEGER" property="id" />
+    <result column="ob_order_id" jdbcType="INTEGER" property="orderId" />
+    <result column="ob_batch_number" jdbcType="INTEGER" property="batchNumber" />
+    <result column="ob_status" jdbcType="VARCHAR" property="status" />
+    <result column="ob_idempotency_key" jdbcType="VARCHAR" property="idempotencyKey" />
+    <result column="ob_created_at" jdbcType="TIMESTAMP" property="createdAt" />
+    <result column="ob_created_by" jdbcType="VARCHAR" property="createdBy" />
+    <result column="ob_confirmed_at" jdbcType="TIMESTAMP" property="confirmedAt" />
+    <result column="ob_confirmed_by" jdbcType="VARCHAR" property="confirmedBy" />
+  </resultMap>
+
+  <sql id="Base_Column_List">
+    order_batch.id as ob_id,
+    order_batch.order_id as ob_order_id,
+    order_batch.batch_number as ob_batch_number,
+    order_batch.status as ob_status,
+    order_batch.idempotency_key as ob_idempotency_key,
+    order_batch.created_at as ob_created_at,
+    order_batch.created_by as ob_created_by,
+    order_batch.confirmed_at as ob_confirmed_at,
+    order_batch.confirmed_by as ob_confirmed_by
+  </sql>
+
+  <insert id="insert" parameterType="com.harmoni.pos.order.model.OrderBatch">
+    <selectKey keyProperty="id" order="AFTER" resultType="java.lang.Integer">
+      SELECT LAST_INSERT_ID()
+    </selectKey>
+    insert into order_batches (order_id, batch_number, status, idempotency_key,
+      created_at, created_by, confirmed_at, confirmed_by)
+    values (#{orderId,jdbcType=INTEGER}, #{batchNumber,jdbcType=INTEGER},
+      #{status,jdbcType=VARCHAR}, #{idempotencyKey,jdbcType=VARCHAR},
+      #{createdAt,jdbcType=TIMESTAMP}, #{createdBy,jdbcType=VARCHAR},
+      #{confirmedAt,jdbcType=TIMESTAMP}, #{confirmedBy,jdbcType=VARCHAR})
+  </insert>
+
+  <select id="selectByOrderId" parameterType="java.lang.Integer" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />
+    from order_batches order_batch
+    where order_batch.order_id = #{orderId,jdbcType=INTEGER}
+    order by order_batch.batch_number
+  </select>
+
+  <select id="selectByOrderIds" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />
+    from order_batches order_batch
+    where order_batch.order_id in
+    <foreach collection="orderIds" item="orderId" open="(" separator="," close=")">
+      #{orderId,jdbcType=INTEGER}
+    </foreach>
+    order by order_batch.order_id, order_batch.batch_number
+  </select>
+
+  <select id="selectByIdempotencyKey" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />
+    from order_batches order_batch
+    where order_batch.order_id = #{orderId,jdbcType=INTEGER}
+      and order_batch.idempotency_key = #{idempotencyKey,jdbcType=VARCHAR}
+  </select>
+
+  <update id="voidByOrderId">
+    update order_batches
+    set status = #{status,jdbcType=VARCHAR}
+    where order_id = #{orderId,jdbcType=INTEGER}
+  </update>
+</mapper>

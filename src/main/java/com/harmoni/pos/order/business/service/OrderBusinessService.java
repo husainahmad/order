@@ -5,6 +5,7 @@ import com.harmoni.pos.order.model.CalculatedOrder;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.dto.OrderDto;
+import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
 import com.harmoni.pos.order.model.dto.UserDto;
 
 import java.util.List;
@@ -107,6 +108,8 @@ public interface OrderBusinessService {
      */
     Order confirm(OrderDto orderDto, String username, String idempotencyKey);
 
+    Order appendBatch(OrderItemsRequestDto request, String username, String idempotencyKey);
+
     /**
      * Prepares an order for printing purposes without saving it.
      *
@@ -141,6 +144,8 @@ public interface OrderBusinessService {
      * @return a list of today's orders for the store
      */
     List<Order> getDailyListByStore(String username);
+
+    List<Order> getTableOrders(String username, String tableNumber);
 
     /**
      * One page of the current store's orders for the current day, newest first.

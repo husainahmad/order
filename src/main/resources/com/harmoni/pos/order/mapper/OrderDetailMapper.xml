@@ -5,6 +5,7 @@
   <resultMap id="BaseResultMap" type="com.harmoni.pos.order.model.OrderDetail">
     <id column="order_detail_id" jdbcType="INTEGER" property="id" />
     <result column="order_detail_order_id" jdbcType="INTEGER" property="orderId" />
+    <result column="order_detail_order_batch_id" jdbcType="INTEGER" property="orderBatchId" />
     <result column="order_detail_product_id" jdbcType="INTEGER" property="productId" />
     <result column="order_detail_product_name" jdbcType="VARCHAR" property="productName" />
     <result column="order_detail_category_id" jdbcType="VARCHAR" property="categoryId" />
@@ -20,6 +21,7 @@
   <sql id="Base_Column_List">
     order_detail.id as order_detail_id,
     order_detail.order_id as order_detail_order_id,
+    order_detail.order_batch_id as order_detail_order_batch_id,
     order_detail.product_id as order_detail_product_id,
     order_detail.product_name as order_detail_product_name,
     order_detail.category_id as order_detail_category_id,
@@ -47,17 +49,17 @@
     <selectKey keyProperty="id" order="AFTER" resultType="java.lang.Integer">
       SELECT LAST_INSERT_ID()
     </selectKey>
-    insert into order_details (order_id, product_id, product_name, category_id, category_name, remark, amount, discount_amount, created_at, updated_at)
-    values (#{orderId,jdbcType=INTEGER}, #{productId,jdbcType=INTEGER}, #{productName,jdbcType=VARCHAR},
+    insert into order_details (order_id, order_batch_id, product_id, product_name, category_id, category_name, remark, amount, discount_amount, created_at, updated_at)
+    values (#{orderId,jdbcType=INTEGER}, #{orderBatchId,jdbcType=INTEGER}, #{productId,jdbcType=INTEGER}, #{productName,jdbcType=VARCHAR},
     #{categoryId,jdbcType=INTEGER}, #{categoryName,jdbcType=VARCHAR}, #{remark,jdbcType=VARCHAR},
       #{amount,jdbcType=DECIMAL}, #{discountAmount,jdbcType=DECIMAL},
       #{createdAt,jdbcType=TIMESTAMP}, #{updatedAt,jdbcType=TIMESTAMP})
   </insert>
 
   <insert id="insertBulk" useGeneratedKeys="true" keyProperty="id">
-    insert into order_details (order_id, product_id, product_name, category_id, category_name, remark, amount, discount_amount, created_at, updated_at) values
+    insert into order_details (order_id, order_batch_id, product_id, product_name, category_id, category_name, remark, amount, discount_amount, created_at, updated_at) values
     <foreach collection="orderDetails" item="orderDetail" separator=",">
-      (#{orderDetail.orderId,jdbcType=INTEGER}, #{orderDetail.productId,jdbcType=INTEGER},
+      (#{orderDetail.orderId,jdbcType=INTEGER}, #{orderDetail.orderBatchId,jdbcType=INTEGER}, #{orderDetail.productId,jdbcType=INTEGER},
       #{orderDetail.productName,jdbcType=VARCHAR}, #{orderDetail.categoryId,jdbcType=INTEGER},
       #{orderDetail.categoryName,jdbcType=VARCHAR}, #{orderDetail.remark,jdbcType=VARCHAR},
       #{orderDetail.amount,jdbcType=DECIMAL},
@@ -69,6 +71,7 @@
   <update id="updateByPrimaryKey" parameterType="com.harmoni.pos.order.model.OrderDetail">
     update order_details
     set order_id = #{orderId,jdbcType=INTEGER},
+      order_batch_id = #{orderBatchId,jdbcType=INTEGER},
       product_id = #{productId,jdbcType=INTEGER},
       product_name = #{productName,jdbcType=VARCHAR},
       category_id = #{categoryId,jdbcType=INTEGER},
