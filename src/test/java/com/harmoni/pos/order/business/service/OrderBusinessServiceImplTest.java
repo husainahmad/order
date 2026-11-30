@@ -848,13 +848,31 @@ class OrderBusinessServiceImplTest {
         when(userService.getUserDetail("test-user")).thenReturn(userDto());
         when(orderService.selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class)))
                 .thenReturn(List.of(9, 10));
-        when(orderService.selectByPrimaryKey(9)).thenReturn(new Order().setId(9));
-        when(orderService.selectByPrimaryKey(10)).thenReturn(new Order().setId(10));
+        when(orderService.selectByIds(List.of(9, 10))).thenReturn(List.of(
+                new Order().setId(9),
+                new Order().setId(10)));
 
         List<Order> result = orderBusinessService.getTableOrders("test-user", "2");
 
         assertEquals(List.of(9, 10), result.stream().map(Order::getId).toList());
         verify(orderService).selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class));
+    }
+
+    @Test
+    void getTableOrdersResponse_shouldExcludePaidAndVoidFromRunningTotal() {
+        when(userService.getUserDetail("test-user")).thenReturn(userDto());
+        when(orderService.selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class)))
+                .thenReturn(List.of(9, 10, 11, 12));
+        when(orderService.selectByIds(List.of(9, 10, 11, 12))).thenReturn(List.of(
+                new Order().setId(9).setStatus(OrderStatus.CONFIRMED).setGrandTotal(BigDecimal.TEN),
+                new Order().setId(10).setStatus(OrderStatus.PAID).setGrandTotal(BigDecimal.valueOf(50)),
+                new Order().setId(11).setStatus(OrderStatus.VOID).setGrandTotal(BigDecimal.valueOf(30)),
+                new Order().setId(12).setStatus(OrderStatus.PENDING).setGrandTotal(BigDecimal.valueOf(5))));
+
+        var result = orderBusinessService.getTableOrdersResponse("test-user", "2");
+
+        assertEquals(4, result.getOrders().size());
+        assertEquals(0, BigDecimal.valueOf(15).compareTo(result.getRunningTotal()));
     }
 
     @Test

@@ -62,7 +62,7 @@ public class OrderController {
             @RequestHeader("X-Username") String username,
             @PathVariable String tableNumber) {
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
-                .data(orderBusinessService.getTableOrders(username, tableNumber))
+                .data(orderBusinessService.getTableOrdersResponse(username, tableNumber))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
     }

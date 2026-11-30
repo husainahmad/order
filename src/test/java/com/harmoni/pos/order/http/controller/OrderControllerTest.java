@@ -13,6 +13,7 @@ import com.harmoni.pos.order.model.OrderStatus;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderDetailDto;
 import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
+import com.harmoni.pos.order.model.dto.TableOrdersResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -170,14 +171,21 @@ class OrderControllerTest {
 
     @Test
     void getTableOrders_shouldReturn200() throws Exception {
-        var orders = List.of(new Order().setId(7).setOrderNo("ORD1-007"));
-        when(orderBusinessService.getTableOrders(anyString(), eq("2"))).thenReturn(orders);
+        var orders = List.of(new Order()
+                .setId(7)
+                .setOrderNo("ORD1-007")
+                .setGrandTotal(BigDecimal.TEN));
+        when(orderBusinessService.getTableOrdersResponse(anyString(), eq("2")))
+                .thenReturn(new TableOrdersResponse()
+                        .setOrders(orders)
+                        .setRunningTotal(BigDecimal.TEN));
 
         mockMvc.perform(get("/api/v1/order/table/2")
                         .header("X-Username", "test-user"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].id").value(7));
+                .andExpect(jsonPath("$.data.orders.length()").value(1))
+                .andExpect(jsonPath("$.data.orders[0].id").value(7))
+                .andExpect(jsonPath("$.data.runningTotal").value(10));
     }
 
     @Test

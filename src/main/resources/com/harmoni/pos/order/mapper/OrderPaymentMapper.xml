@@ -39,6 +39,16 @@
       #{createdAt,jdbcType=TIMESTAMP}, #{updatedAt,jdbcType=TIMESTAMP})
   </insert>
 
+  <insert id="insertForOrders">
+    insert into order_payments (order_id, payment_id, amount, created_at, updated_at)
+    values
+    <foreach collection="payments" item="payment" separator=",">
+      (#{payment.orderId,jdbcType=INTEGER}, #{payment.paymentId,jdbcType=INTEGER},
+       #{payment.amount,jdbcType=DECIMAL}, #{payment.createdAt,jdbcType=TIMESTAMP},
+       #{payment.updatedAt,jdbcType=TIMESTAMP})
+    </foreach>
+  </insert>
+
   <update id="updateByPrimaryKey" parameterType="com.harmoni.pos.order.model.OrderPayment">
     update order_payments
     set order_id = #{orderId,jdbcType=INTEGER},

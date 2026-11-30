@@ -1,8 +1,10 @@
 package com.harmoni.pos.order.service;
 
 import com.harmoni.pos.order.model.Order;
+import com.harmoni.pos.order.model.OrderDiscountUpdate;
 
 import java.sql.Timestamp;
+import java.util.Date;
 import java.util.List;
 
 public interface OrderService {
@@ -11,6 +13,7 @@ public interface OrderService {
     int insert(Order order);
     Order insertWithIdempotency(Order order, String idempotencyKey);
     Order selectByPrimaryKey(Integer id);
+    List<Order> selectByIds(List<Integer> ids);
     Order selectByIdWithPayment(Integer id);
     Order findByIdempotencyKey(String idempotencyKey);
     List<Order> selectByStoreId(Integer storeId, Timestamp from, Timestamp until);
@@ -31,5 +34,7 @@ public interface OrderService {
     List<Order> selectByStoreIdPaged(Integer storeId, Timestamp from, Timestamp until,
                                      Integer beforeId, int limit);
     int updateByPrimaryKey(Order order);
+    int updateStatusByIds(List<Integer> ids, String status, Date updatedAt);
+    int applyDiscounts(List<OrderDiscountUpdate> entries, Date updatedAt);
     int voidOrderById(Order order);
 }

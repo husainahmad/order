@@ -5,6 +5,8 @@ import com.harmoni.pos.order.model.OrderPayment;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * Implementation of {@link OrderPaymentService} that provides
  * basic CRUD operations for {@link OrderPayment} entities.
@@ -41,6 +43,14 @@ public class OrderPaymentServiceImpl implements OrderPaymentService {
     @Override
     public int insert(OrderPayment orderPayment) {
         return orderPaymentMapper.insert(orderPayment);
+    }
+
+    @Override
+    public int insertForOrders(List<OrderPayment> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return 0;
+        }
+        return orderPaymentMapper.insertForOrders(rows);
     }
 
     /**

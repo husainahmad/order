@@ -1,8 +1,11 @@
 package com.harmoni.pos.order.http.controller;
 
 import com.harmoni.pos.order.business.service.OrderPaymentBusinessService;
+import com.harmoni.pos.order.business.service.TableBillBusinessService;
 import com.harmoni.pos.order.http.response.RestAPIResponse;
 import com.harmoni.pos.order.model.dto.OrderPaymentDto;
+import com.harmoni.pos.order.model.dto.TableDiscountDto;
+import com.harmoni.pos.order.model.dto.TablePaymentDto;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.*;
 public class OrderPaymentController {
 
     private final OrderPaymentBusinessService orderPaymentBusinessService;
+    private final TableBillBusinessService tableBillBusinessService;
 
     /**
      * Processes payment for an order.
@@ -41,6 +45,26 @@ public class OrderPaymentController {
                                                      @RequestHeader("X-Username") String username) {
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
                 .data(orderPaymentBusinessService.processPayment(orderPaymentDto, username))
+                .build();
+        return new ResponseEntity<>(restAPIResponse, HttpStatus.CREATED);
+    }
+
+    @PutMapping("/table/pay")
+    @PreAuthorize("hasAnyAuthority('order:view', 'terminal:view', 'availability:view', 'rbac:manage')")
+    public ResponseEntity<RestAPIResponse> payTableOrders(@Valid @RequestBody TablePaymentDto paymentDto,
+                                                           @RequestHeader("X-Username") String username) {
+        RestAPIResponse restAPIResponse = RestAPIResponse.builder()
+                .data(tableBillBusinessService.payOrders(paymentDto, username))
+                .build();
+        return new ResponseEntity<>(restAPIResponse, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/table/discount")
+    @PreAuthorize("hasAnyAuthority('order:view', 'terminal:view', 'availability:view', 'rbac:manage')")
+    public ResponseEntity<RestAPIResponse> applyTableDiscount(@Valid @RequestBody TableDiscountDto discountDto,
+                                                              @RequestHeader("X-Username") String username) {
+        RestAPIResponse restAPIResponse = RestAPIResponse.builder()
+                .data(tableBillBusinessService.applyDiscount(discountDto, username))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.CREATED);
     }

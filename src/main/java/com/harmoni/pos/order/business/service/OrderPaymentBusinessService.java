@@ -3,6 +3,8 @@ package com.harmoni.pos.order.business.service;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.dto.OrderPaymentDto;
 
+import java.util.List;
+
 /**
  * {@code OrderPaymentBusinessService} handles the business logic for processing
  * order payments, ensuring proper status update, validation, and payment record creation.
@@ -26,4 +28,6 @@ public interface OrderPaymentBusinessService {
      *         if the order does not belong to the authenticated user's store
      */
     Order processPayment(OrderPaymentDto paymentDto, String username);
+
+    List<Order> processPayments(List<Order> orders, Integer paymentId, String username);
 }

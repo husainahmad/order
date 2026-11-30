@@ -47,6 +47,21 @@
     where o.id = #{id,jdbcType=INTEGER}
   </select>
 
+  <select id="selectByIds" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />,
+    <include refid="com.harmoni.pos.order.mapper.OrderDetailMapper.Base_Column_List"/>,
+    <include refid="com.harmoni.pos.order.mapper.OrderDetailSkuMapper.Base_Column_List"/>
+    from orders o
+    left join order_details order_detail on o.id = order_detail.order_id
+    left join order_detail_skus order_detail_sku on order_detail.id = order_detail_sku.order_detail_id
+    where o.id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">
+      #{id,jdbcType=INTEGER}
+    </foreach>
+    order by o.id
+  </select>
+
   <select id="selectByIdWithPayment" parameterType="java.lang.Integer" resultMap="BaseResultMap">
     select
     <include refid="Base_Column_List" />,
@@ -176,6 +191,35 @@
       idempotency_key = #{idempotencyKey,jdbcType=VARCHAR},
       updated_at = #{updatedAt,jdbcType=TIMESTAMP}
     where id = #{id,jdbcType=INTEGER}
+  </update>
+
+  <update id="updateStatusByIds">
+    update orders
+    set status = #{status,jdbcType=VARCHAR},
+      updated_at = #{updatedAt,jdbcType=TIMESTAMP}
+    where id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">
+      #{id,jdbcType=INTEGER}
+    </foreach>
+  </update>
+
+  <update id="applyDiscounts">
+    update orders
+    set discount_total = case id
+      <foreach collection="entries" item="entry">
+        when #{entry.id,jdbcType=INTEGER} then #{entry.discountTotal,jdbcType=DECIMAL}
+      </foreach>
+      else discount_total end,
+      grand_total = case id
+      <foreach collection="entries" item="entry">
+        when #{entry.id,jdbcType=INTEGER} then #{entry.grandTotal,jdbcType=DECIMAL}
+      </foreach>
+      else grand_total end,
+      updated_at = #{updatedAt,jdbcType=TIMESTAMP}
+    where id in
+    <foreach collection="entries" item="entry" open="(" separator="," close=")">
+      #{entry.id,jdbcType=INTEGER}
+    </foreach>
   </update>
 
   <update id="voidById" parameterType="com.harmoni.pos.order.model.Order">

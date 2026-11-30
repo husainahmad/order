@@ -5,6 +5,7 @@ import com.harmoni.pos.order.mapper.OrderMapper;
 import com.harmoni.pos.order.mapper.OrderTransactionOutboxMapper;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderBatch;
+import com.harmoni.pos.order.model.OrderDiscountUpdate;
 import com.harmoni.pos.order.model.OrderDetail;
 import com.harmoni.pos.order.model.OrderDetailSku;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
@@ -172,6 +173,17 @@ public class OrderServiceImpl implements OrderService {
         attachCustomizations(List.of(order));
         attachBatches(List.of(order));
         return order;
+    }
+
+    @Override
+    public List<Order> selectByIds(List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<Order> orders = orderMapper.selectByIds(ids);
+        attachCustomizations(orders);
+        attachBatches(orders);
+        return orders;
     }
 
     @Override
@@ -370,6 +382,22 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public int updateByPrimaryKey(Order order) {
         return orderMapper.updateByPrimaryKey(order);
+    }
+
+    @Override
+    public int updateStatusByIds(List<Integer> ids, String status, Date updatedAt) {
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        return orderMapper.updateStatusByIds(ids, status, updatedAt);
+    }
+
+    @Override
+    public int applyDiscounts(List<OrderDiscountUpdate> entries, Date updatedAt) {
+        if (entries == null || entries.isEmpty()) {
+            return 0;
+        }
+        return orderMapper.applyDiscounts(entries, updatedAt);
     }
 
     /**

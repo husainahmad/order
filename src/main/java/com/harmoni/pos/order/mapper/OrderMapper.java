@@ -1,10 +1,12 @@
 package com.harmoni.pos.order.mapper;
 
 import com.harmoni.pos.order.model.Order;
+import com.harmoni.pos.order.model.OrderDiscountUpdate;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.sql.Timestamp;
+import java.util.Date;
 import java.util.List;
 
 @Mapper
@@ -13,6 +15,7 @@ public interface OrderMapper {
     int deleteByPrimaryKey(Integer id);
     int insert(Order order);
     Order selectByPrimaryKey(Integer id);
+    List<Order> selectByIds(@Param("ids") List<Integer> ids);
     Order selectByIdWithPayment(Integer id);
     Order selectByIdempotencyKey(String idempotencyKey);
     List<Order> selectByStoreId(Integer storeId, Timestamp from, Timestamp until);
@@ -47,5 +50,10 @@ public interface OrderMapper {
                                      @Param("beforeId") Integer beforeId,
                                      @Param("limit") int limit);
     int updateByPrimaryKey(Order order);
+    int updateStatusByIds(@Param("ids") List<Integer> ids,
+                          @Param("status") String status,
+                          @Param("updatedAt") Date updatedAt);
+    int applyDiscounts(@Param("entries") List<OrderDiscountUpdate> entries,
+                       @Param("updatedAt") Date updatedAt);
     int voidById(Order order);
 }

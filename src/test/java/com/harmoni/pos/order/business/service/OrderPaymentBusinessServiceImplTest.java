@@ -18,9 +18,18 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.Date;
+import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrderPaymentBusinessServiceImplTest {
@@ -54,19 +63,22 @@ class OrderPaymentBusinessServiceImplTest {
 
         when(orderService.selectByPrimaryKey(1)).thenReturn(order);
         when(userService.getUserDetail(username)).thenReturn(userDto);
-        when(orderService.updateByPrimaryKey(order)).thenReturn(1);
-        when(orderPaymentService.insert(any(OrderPayment.class))).thenReturn(1);
+        when(orderService.updateStatusByIds(eq(List.of(1)), eq("PAID"), any(Date.class))).thenReturn(1);
+        when(orderPaymentService.insertForOrders(any())).thenReturn(1);
 
         Order result = orderPaymentBusinessService.processPayment(paymentDto, username);
 
         assertEquals(OrderStatus.PAID, result.getStatus());
         assertNotNull(result.getUpdatedAt());
         assertNotNull(result.getOrderPayment());
-        assertEquals(BigDecimal.valueOf(200), result.getOrderPayment().getAmount());
+        assertEquals(0, BigDecimal.valueOf(200).compareTo(result.getOrderPayment().getAmount()));
         assertEquals(1, result.getOrderPayment().getOrderId().intValue());
         assertEquals(2, result.getOrderPayment().getPaymentId().intValue());
-        verify(orderService).updateByPrimaryKey(order);
-        verify(orderPaymentService).insert(any(OrderPayment.class));
+
+        ArgumentCaptor<List<OrderPayment>> payments = ArgumentCaptor.forClass(List.class);
+        verify(orderPaymentService).insertForOrders(payments.capture());
+        assertEquals(1, payments.getValue().size());
+        verify(orderService).updateStatusByIds(eq(List.of(1)), eq("PAID"), any(Date.class));
     }
 
     @Test
@@ -74,6 +86,7 @@ class OrderPaymentBusinessServiceImplTest {
         var username = "test-user";
         var paymentDto = new OrderPaymentDto();
         paymentDto.setOrderId(1);
+        paymentDto.setPaymentId(1);
 
         var order = new Order()
                 .setId(1)
@@ -87,7 +100,7 @@ class OrderPaymentBusinessServiceImplTest {
         assertThrows(BusinessUnAuthorizedRequestException.class,
                 () -> orderPaymentBusinessService.processPayment(paymentDto, username));
 
-        verify(orderService, never()).updateByPrimaryKey(any());
-        verify(orderPaymentService, never()).insert(any());
+        verify(orderService, never()).updateStatusByIds(any(), anyString(), any());
+        verify(orderPaymentService, never()).insertForOrders(any());
     }
 }

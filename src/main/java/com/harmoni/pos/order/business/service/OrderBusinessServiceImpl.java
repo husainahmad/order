@@ -17,6 +17,7 @@ import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.OrderStatus;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
+import com.harmoni.pos.order.model.dto.TableOrdersResponse;
 import com.harmoni.pos.order.model.dto.UserDto;
 import com.harmoni.pos.order.model.dto.pricing.OrderItemDiscountSnapshotDto;
 import com.harmoni.pos.order.service.OrderBatchService;
@@ -36,8 +37,10 @@ import java.time.ZoneId;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.harmoni.pos.order.utils.DateTimeUtils.getDailyTimeRange;
@@ -473,12 +476,35 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         UserDto userDto = userService.getUserDetail(username);
         ZoneId zoneId = ZoneId.of(userDto.getStore().getTimeZone());
         Timestamp[] dailyRange = getDailyTimeRange(zoneId);
-        return orderService.selectIdsByTableNumber(
+        List<Integer> ids = orderService.selectIdsByTableNumber(
                         userDto.getStore().getId(), tableNumber, dailyRange[0], dailyRange[1])
                 .stream()
                 .filter(Objects::nonNull)
-                .map(orderService::selectByPrimaryKey)
                 .collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, Order> ordersById = orderService.selectByIds(ids).stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(Order::getId, Function.identity(), (left, right) -> left));
+        return ids.stream()
+                .map(ordersById::get)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public TableOrdersResponse getTableOrdersResponse(String username, String tableNumber) {
+        List<Order> orders = getTableOrders(username, tableNumber);
+        BigDecimal runningTotal = orders.stream()
+                .filter(Objects::nonNull)
+                .filter(order -> order.getStatus() != OrderStatus.PAID
+                        && order.getStatus() != OrderStatus.VOID)
+                .map(order -> order.getGrandTotal() == null ? BigDecimal.ZERO : order.getGrandTotal())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new TableOrdersResponse()
+                .setOrders(orders)
+                .setRunningTotal(runningTotal);
     }
 
     /**

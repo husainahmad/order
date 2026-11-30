@@ -6,6 +6,7 @@ import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
+import com.harmoni.pos.order.model.dto.TableOrdersResponse;
 import com.harmoni.pos.order.model.dto.UserDto;
 
 import java.util.List;
@@ -146,6 +147,8 @@ public interface OrderBusinessService {
     List<Order> getDailyListByStore(String username);
 
     List<Order> getTableOrders(String username, String tableNumber);
+
+    TableOrdersResponse getTableOrdersResponse(String username, String tableNumber);
 
     /**
      * One page of the current store's orders for the current day, newest first.
