@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,10 +46,10 @@ class ReportBusinessServiceImplTest {
                 new PaymentSummary().setPaymentType("CARD").setTotalAmount(BigDecimal.valueOf(300))
         );
 
-        when(reportMapper.getSettlementReport(List.of(storeId), start, end)).thenReturn(report);
-        when(reportMapper.getPaymentBreakdown(List.of(storeId), start, end)).thenReturn(payments);
+        when(reportMapper.getSettlementReport(List.of(storeId), start, end, null)).thenReturn(report);
+        when(reportMapper.getPaymentBreakdown(List.of(storeId), start, end, null)).thenReturn(payments);
 
-        SettlementReport result = reportBusinessService.generateSettlementReport(List.of(storeId), start, end);
+        SettlementReport result = reportBusinessService.generateSettlementReport(List.of(storeId), start, end, null);
 
         assertEquals(5, result.getTotalOrders());
         assertEquals(BigDecimal.valueOf(1000), result.getTotalSales());
@@ -70,9 +71,9 @@ class ReportBusinessServiceImplTest {
         p2.setQuantitySold(30);
         var topProducts = List.of(p1, p2);
 
-        when(reportMapper.getTopProducts(List.of(storeId), start, end, limit)).thenReturn(topProducts);
+        when(reportMapper.getTopProducts(List.of(storeId), start, end, limit, null)).thenReturn(topProducts);
 
-        List<TopProductReport> result = reportBusinessService.getTopProducts(List.of(storeId), start, end, limit);
+        List<TopProductReport> result = reportBusinessService.getTopProducts(List.of(storeId), start, end, limit, null);
 
         assertEquals(2, result.size());
         assertEquals(1, result.get(0).getProductId().intValue());
@@ -94,9 +95,9 @@ class ReportBusinessServiceImplTest {
                         .setNetSales(BigDecimal.valueOf(150))
                         .setDiscount(BigDecimal.valueOf(10))
         ));
-        when(reportMapper.getDailyReport(List.of(storeId), start, end)).thenReturn(List.of(dailyReport));
+        when(reportMapper.getDailyReport(List.of(storeId), start, end, null)).thenReturn(List.of(dailyReport));
 
-        List<DailyReport> result = reportBusinessService.getDailyReport(List.of(storeId), start, end);
+        List<DailyReport> result = reportBusinessService.getDailyReport(List.of(storeId), start, end, null);
 
         assertEquals(1, result.size());
         assertEquals(LocalDate.of(2025, 1, 1), result.get(0).getDate());
@@ -121,9 +122,9 @@ class ReportBusinessServiceImplTest {
                 .setGrossSales(BigDecimal.valueOf(150))
                 .setDiscount(BigDecimal.valueOf(10))
                 .setNetSales(BigDecimal.valueOf(140));
-        when(reportMapper.getSalesReport(List.of(storeId), start, end)).thenReturn(List.of(salesReport));
+        when(reportMapper.getSalesReport(List.of(storeId), start, end, null)).thenReturn(List.of(salesReport));
 
-        List<ProductSalesReport> result = reportBusinessService.getSalesReport(List.of(storeId), start, end);
+        List<ProductSalesReport> result = reportBusinessService.getSalesReport(List.of(storeId), start, end, null);
 
         assertEquals(1, result.size());
         assertEquals(1, result.get(0).getCategoryId().intValue());
@@ -144,9 +145,9 @@ class ReportBusinessServiceImplTest {
         var report = new OrderVolumeReport()
                 .setTotalOrders(100)
                 .setPeakTimeOrders(45);
-        when(reportMapper.getOrderVolumeReport(List.of(storeId), start, end)).thenReturn(report);
+        when(reportMapper.getOrderVolumeReport(List.of(storeId), start, end, null)).thenReturn(report);
 
-        OrderVolumeReport result = reportBusinessService.getOrderVolumeReport(List.of(storeId), start, end);
+        OrderVolumeReport result = reportBusinessService.getOrderVolumeReport(List.of(storeId), start, end, null);
 
         assertEquals(100, result.getTotalOrders());
         assertEquals(45, result.getPeakTimeOrders());
@@ -154,13 +155,25 @@ class ReportBusinessServiceImplTest {
     }
 
     @Test
+    void getSalesReport_shouldMapOrderTypeToStoreServiceType() {
+        var storeId = 1;
+        var start = LocalDateTime.of(2025, 1, 1, 0, 0);
+        var end = LocalDateTime.of(2025, 1, 2, 0, 0);
+        when(reportMapper.getSalesReport(List.of(storeId), start, end, 3)).thenReturn(List.of());
+
+        reportBusinessService.getSalesReport(List.of(storeId), start, end, "TAKEAWAY");
+
+        verify(reportMapper).getSalesReport(List.of(storeId), start, end, 3);
+    }
+
+    @Test
     void getOrderVolumeReport_whenMapperReturnsNull_shouldReturnZeroedReport() {
         var storeId = 1;
         var start = LocalDateTime.of(2025, 1, 1, 0, 0);
         var end = LocalDateTime.of(2025, 1, 2, 0, 0);
-        when(reportMapper.getOrderVolumeReport(List.of(storeId), start, end)).thenReturn(null);
+        when(reportMapper.getOrderVolumeReport(List.of(storeId), start, end, null)).thenReturn(null);
 
-        OrderVolumeReport result = reportBusinessService.getOrderVolumeReport(List.of(storeId), start, end);
+        OrderVolumeReport result = reportBusinessService.getOrderVolumeReport(List.of(storeId), start, end, null);
 
         assertNotNull(result);
         assertEquals(0, result.getTotalOrders());

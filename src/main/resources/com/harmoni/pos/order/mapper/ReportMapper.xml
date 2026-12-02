@@ -31,6 +31,18 @@
         </if>
     </sql>
 
+    <sql id="OrderTypeFilter">
+        <if test="storeServiceTypesId != null">
+            AND store_service_types_id = #{storeServiceTypesId}
+        </if>
+    </sql>
+
+    <sql id="OrderTypeFilterO">
+        <if test="storeServiceTypesId != null">
+            AND o.store_service_types_id = #{storeServiceTypesId}
+        </if>
+    </sql>
+
     <select id="getSettlementReport" resultMap="SettlementReportMap">
         SELECT
         COUNT(*) AS total_orders,
@@ -40,11 +52,13 @@
         SUM(grand_total - discount_total + tax_total) AS total_net_sales,
         (SELECT SUM(grand_total) FROM orders
          WHERE status = 'REFUNDED' AND created_at BETWEEN #{start} AND #{end}
-         <include refid="StoreFilter"/>) AS total_refunds
+         <include refid="StoreFilter"/>
+         <include refid="OrderTypeFilter"/>) AS total_refunds
         FROM orders
         WHERE created_at BETWEEN #{start} AND #{end}
         AND status = 'PAID'
         <include refid="StoreFilter"/>
+        <include refid="OrderTypeFilter"/>
     </select>
 
     <select id="getPaymentBreakdown" resultType="com.harmoni.pos.order.model.PaymentSummary">
@@ -57,6 +71,7 @@
         WHERE o.created_at BETWEEN #{start} AND #{end}
         AND o.status = 'PAID'
         <include refid="StoreFilterO"/>
+        <include refid="OrderTypeFilterO"/>
         GROUP BY p.name
     </select>
 
@@ -76,6 +91,7 @@
         WHERE o.status = 'PAID'
             AND o.created_at BETWEEN #{start} AND #{end}
             <include refid="StoreFilterO"/>
+            <include refid="OrderTypeFilterO"/>
         GROUP BY od.product_id, od.product_name
         ORDER BY quantitySold DESC
         LIMIT #{limit}
@@ -110,6 +126,7 @@
         WHERE o.status = 'PAID'
             AND o.created_at BETWEEN #{start} AND #{end}
             <include refid="StoreFilterO"/>
+            <include refid="OrderTypeFilterO"/>
         GROUP BY DATE(o.created_at), od.product_id, od.product_name
         ORDER BY report_date, quantity DESC
     </select>
@@ -134,6 +151,7 @@
         WHERE o.status = 'PAID'
             AND o.created_at BETWEEN #{start} AND #{end}
             <include refid="StoreFilterO"/>
+            <include refid="OrderTypeFilterO"/>
         GROUP BY od.category_id, od.category_name, od.product_id, od.product_name
         ORDER BY od.category_name, quantity DESC
     </select>
@@ -147,12 +165,14 @@
             FROM orders
             WHERE created_at BETWEEN #{start} AND #{end}
                 <include refid="StoreFilter"/>
+                <include refid="OrderTypeFilter"/>
             GROUP BY DATE(created_at), HOUR(created_at)
         )
         SELECT
             (SELECT COUNT(*) FROM orders
              WHERE created_at BETWEEN #{start} AND #{end}
-               <include refid="StoreFilter"/>) AS totalOrders,
+               <include refid="StoreFilter"/>
+               <include refid="OrderTypeFilter"/>) AS totalOrders,
             COALESCE((
                 SELECT SUM(order_count)
                 FROM hourly

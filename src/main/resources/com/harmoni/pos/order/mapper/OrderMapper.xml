@@ -137,6 +137,9 @@
       where page.store_id = #{storeId,jdbcType=INTEGER}
         and page.created_at &gt;= #{from,javaType=java.sql.Timestamp,jdbcType=TIMESTAMP}
         and page.created_at &lt; #{until,javaType=java.sql.Timestamp,jdbcType=TIMESTAMP}
+      <if test="storeServiceTypesId != null">
+        and page.store_service_types_id = #{storeServiceTypesId,jdbcType=INTEGER}
+      </if>
       <if test="beforeId != null">
         and page.id &lt; #{beforeId,jdbcType=INTEGER}
       </if>

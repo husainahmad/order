@@ -32,10 +32,10 @@ public class ReportController {
      *
      * <p><b>Endpoint:</b> GET /api/v1/reports/settlement</p>
      *
-     * @param start      the start date and time (ISO format), e.g., 2025-06-01T00:00:00
-     * @param end        the end date and time (ISO format), e.g., 2025-06-01T23:59:59
-     * @param authHeader the Authorization header containing a Bearer JWT token
-     * @return a ResponseEntity containing the settlement report wrapped in RestAPIResponse
+     * @param start    the start date and time (ISO format), e.g., 2025-06-01T00:00:00
+     * @param end      the end date and time (ISO format), e.g., 2025-06-14T23:59:59
+     * @param username the username extracted from the X-Username header
+     * @return a ResponseEntity containing the settlement report in RestAPIResponse
      */
     @GetMapping("/settlement")
     @PreAuthorize("hasAnyAuthority('report:view', 'report:read', 'rbac:manage')")
@@ -43,9 +43,11 @@ public class ReportController {
             @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
             @RequestParam("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
             @RequestParam(value = "storeIds", required = false) List<Integer> storeIds,
+            @RequestParam(value = "orderType", required = false) String orderType,
             @RequestHeader("X-Username") String username
     ) {
-        SettlementReport report = reportBusinessService.generateSettlementReport(resolveStoreIds(storeIds, username), start, end);
+        SettlementReport report = reportBusinessService.generateSettlementReport(
+                resolveStoreIds(storeIds, username), start, end, orderType);
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
                 .data(report)
                 .build();
@@ -70,11 +72,13 @@ public class ReportController {
             @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
             @RequestParam("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
             @RequestParam(value = "storeIds", required = false) List<Integer> storeIds,
+            @RequestParam(value = "orderType", required = false) String orderType,
             @RequestHeader("X-Username") String username,
             @RequestParam(value = "limit", defaultValue = "10") int limit
     ) {
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
-                .data(reportBusinessService.getTopProducts(resolveStoreIds(storeIds, username), start, end, limit))
+                .data(reportBusinessService.getTopProducts(
+                        resolveStoreIds(storeIds, username), start, end, limit, orderType))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
     }
@@ -97,10 +101,12 @@ public class ReportController {
             @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
             @RequestParam("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
             @RequestParam(value = "storeIds", required = false) List<Integer> storeIds,
+            @RequestParam(value = "orderType", required = false) String orderType,
             @RequestHeader("X-Username") String username
     ) {
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
-                .data(reportBusinessService.getDailyReport(resolveStoreIds(storeIds, username), start, end))
+                .data(reportBusinessService.getDailyReport(
+                        resolveStoreIds(storeIds, username), start, end, orderType))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
     }
@@ -122,10 +128,12 @@ public class ReportController {
             @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
             @RequestParam("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
             @RequestParam(value = "storeIds", required = false) List<Integer> storeIds,
+            @RequestParam(value = "orderType", required = false) String orderType,
             @RequestHeader("X-Username") String username
     ) {
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
-                .data(reportBusinessService.getSalesReport(resolveStoreIds(storeIds, username), start, end))
+                .data(reportBusinessService.getSalesReport(
+                        resolveStoreIds(storeIds, username), start, end, orderType))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
     }
@@ -148,10 +156,12 @@ public class ReportController {
             @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
             @RequestParam("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
             @RequestParam(value = "storeIds", required = false) List<Integer> storeIds,
+            @RequestParam(value = "orderType", required = false) String orderType,
             @RequestHeader("X-Username") String username
     ) {
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
-                .data(reportBusinessService.getOrderVolumeReport(resolveStoreIds(storeIds, username), start, end))
+                .data(reportBusinessService.getOrderVolumeReport(
+                        resolveStoreIds(storeIds, username), start, end, orderType))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
     }

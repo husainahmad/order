@@ -17,27 +17,33 @@ public interface ReportMapper {
 
     SettlementReport getSettlementReport(@Param("storeIds") List<Integer> storeIds,
                                          @Param("start") LocalDateTime start,
-                                         @Param("end") LocalDateTime end);
+                                         @Param("end") LocalDateTime end,
+                                         @Param("storeServiceTypesId") Integer storeServiceTypesId);
 
     List<PaymentSummary> getPaymentBreakdown(@Param("storeIds") List<Integer> storeIds,
                                              @Param("start") LocalDateTime start,
-                                             @Param("end") LocalDateTime end);
+                                             @Param("end") LocalDateTime end,
+                                             @Param("storeServiceTypesId") Integer storeServiceTypesId);
 
     List<TopProductReport> getTopProducts(@Param("storeIds") List<Integer> storeIds,
                                           @Param("start") LocalDateTime start,
                                           @Param("end") LocalDateTime end,
-                                          @Param("limit") int limit);
+                                          @Param("limit") int limit,
+                                          @Param("storeServiceTypesId") Integer storeServiceTypesId);
 
     List<DailyReport> getDailyReport(@Param("storeIds") List<Integer> storeIds,
                                      @Param("start") LocalDateTime start,
-                                     @Param("end") LocalDateTime end);
+                                     @Param("end") LocalDateTime end,
+                                     @Param("storeServiceTypesId") Integer storeServiceTypesId);
 
     List<ProductSalesReport> getSalesReport(@Param("storeIds") List<Integer> storeIds,
                                             @Param("start") LocalDateTime start,
-                                            @Param("end") LocalDateTime end);
+                                            @Param("end") LocalDateTime end,
+                                            @Param("storeServiceTypesId") Integer storeServiceTypesId);
 
     OrderVolumeReport getOrderVolumeReport(@Param("storeIds") List<Integer> storeIds,
                                            @Param("start") LocalDateTime start,
-                                           @Param("end") LocalDateTime end);
+                                           @Param("end") LocalDateTime end,
+                                           @Param("storeServiceTypesId") Integer storeServiceTypesId);
 
 }

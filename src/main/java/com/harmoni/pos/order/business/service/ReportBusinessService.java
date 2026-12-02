@@ -15,58 +15,63 @@ import java.util.List;
 public interface ReportBusinessService {
 
     /**
-     * Generates a settlement report for a specific store within a given date-time range.
+     * Generates a settlement report for a list of stores within a specified time period.
      *
-     * @param storeId the ID of the store to generate the report for
-     * @param start   the start datetime of the reporting period
-     * @param end     the end datetime of the reporting period
-     * @return a {@link SettlementReport} containing aggregated sales, voids, and payment info
+     * @param storeIds  the IDs of the stores to include in the report
+     * @param start     the start datetime of the reporting window
+     * @param end       the end datetime of the reporting window
+     * @param orderType the order-type code to scope to, or {@code null} for all channels
+     * @return a {@link SettlementReport} containing aggregated sales and payment information
      */
-    SettlementReport generateSettlementReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end);
+    SettlementReport generateSettlementReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end,
+                                              String orderType);
 
     /**
-     * Retrieves the top-selling products for a store within a specified time period.
+     * Retrieves the top-selling products for a list of stores within a specified time period.
      *
-     * @param storeId the ID of the store
-     * @param start   the start datetime of the reporting window
-     * @param end     the end datetime of the reporting window
-     * @param limit   the maximum number of top products to return
-     * @return a list of {@link TopProductReport} ordered by sales volume or revenue
+     * @param storeIds  the IDs of the stores to include in the report
+     * @param start     the start datetime of the reporting window
+     * @param end       the end datetime of the reporting window
+     * @param limit     the maximum number of top products to return
+     * @param orderType the order-type code to scope to, or {@code null} for all channels
+     * @return a list of {@link TopProductReport} containing product sales data
      */
-    List<TopProductReport> getTopProducts(List<Integer> storeIds, LocalDateTime start, LocalDateTime end, int limit);
+    List<TopProductReport> getTopProducts(List<Integer> storeIds, LocalDateTime start, LocalDateTime end, int limit,
+                                          String orderType);
 
     /**
-     * Retrieves a daily report for a store within a given date-time range.
-     * Each day includes the products sold with their quantity, net sales, and discount.
+     * Retrieves the daily report for a list of stores within a specified time period.
      *
-     * @param storeId the ID of the store
-     * @param start   the start datetime of the reporting period
-     * @param end     the end datetime of the reporting period
-     * @return a list of {@link DailyReport} grouped by day
+     * @param storeIds  the IDs of the stores to include in the report
+     * @param start     the start datetime of the reporting window
+     * @param end       the end datetime of the reporting window
+     * @param orderType the order-type code to scope to, or {@code null} for all channels
+     * @return a list of {@link DailyReport} containing daily sales and order data
      */
-    List<DailyReport> getDailyReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end);
+    List<DailyReport> getDailyReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end,
+                                     String orderType);
 
     /**
-     * Retrieves the sales report for a store within a given date-time range,
-     * aggregated by product and category.
+     * Retrieves the product sales report for a list of stores within a specified time period.
      *
-     * @param storeId the ID of the store
-     * @param start   the start datetime of the reporting period
-     * @param end     the end datetime of the reporting period
-     * @return a list of {@link ProductSalesReport} grouped by product and category
+     * @param storeIds  the IDs of the stores to include in the report
+     * @param start     the start datetime of the reporting window
+     * @param end       the end datetime of the reporting window
+     * @param orderType the order-type code to scope to, or {@code null} for all channels
+     * @return a list of {@link ProductSalesReport} containing product sales data
      */
-    List<ProductSalesReport> getSalesReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end);
+    List<ProductSalesReport> getSalesReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end,
+                                            String orderType);
 
     /**
-     * Retrieves the order volume report for a store within a given date-time range.
-     * Reports the total number of orders, the number of orders placed during the
-     * peak hour(s) of each day (the hour(s) with the most orders), and the number
-     * of orders placed outside of those peak hours.
+     * Retrieves the order volume report for a list of stores within a specified time period.
      *
-     * @param storeId the ID of the store
-     * @param start   the start datetime of the reporting period
-     * @param end     the end datetime of the reporting period
-     * @return an {@link OrderVolumeReport} with total, peak time, and non-peak time order counts
+     * @param storeIds  the IDs of the stores to include in the report
+     * @param start     the start datetime of the reporting window
+     * @param end       the end datetime of the reporting window
+     * @param orderType the order-type code to scope to, or {@code null} for all channels
+     * @return an {@link OrderVolumeReport} containing order volume data
      */
-    OrderVolumeReport getOrderVolumeReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end);
+    OrderVolumeReport getOrderVolumeReport(List<Integer> storeIds, LocalDateTime start, LocalDateTime end,
+                                           String orderType);
 }

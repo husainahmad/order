@@ -29,10 +29,11 @@ public interface OrderService {
      * @param until    end of the range, exclusive
      * @param beforeId return only orders older than this id; {@code null} for the first page
      * @param limit    the most orders to return
+     * @param storeServiceTypesId filter to this store service type, or {@code null} for all
      * @return the page, each order carrying its lines, choices and payment
      */
     List<Order> selectByStoreIdPaged(Integer storeId, Timestamp from, Timestamp until,
-                                     Integer beforeId, int limit);
+                                     Integer beforeId, int limit, Integer storeServiceTypesId);
     int updateByPrimaryKey(Order order);
     int updateStatusByIds(List<Integer> ids, String status, Date updatedAt);
     int applyDiscounts(List<OrderDiscountUpdate> entries, Date updatedAt);

@@ -15,6 +15,7 @@ import com.harmoni.pos.order.model.OrderItemDiscount;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.OrderStatus;
+import com.harmoni.pos.order.model.OrderType;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
 import com.harmoni.pos.order.model.dto.TableOrdersResponse;
@@ -515,7 +516,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
      * dropped from the list.
      */
     @Override
-    public OrderPage getDailyPageByStore(String username, Integer beforeId, Integer limit) {
+    public OrderPage getDailyPageByStore(String username, Integer beforeId, Integer limit, String orderType) {
         UserDto userDto = userService.getUserDetail(username);
         ZoneId zoneId = ZoneId.of(userDto.getStore().getTimeZone());
 
@@ -530,7 +531,8 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         // One extra row is asked for, purely to learn whether another page exists without a
         // second counting query. It is dropped before answering.
         List<Order> fetched = orderService.selectByStoreIdPaged(
-                userDto.getStore().getId(), from, untilExclusive, beforeId, size + 1);
+                userDto.getStore().getId(), from, untilExclusive, beforeId, size + 1,
+                OrderType.storeServiceTypesIdOf(orderType));
 
         boolean hasMore = fetched.size() > size;
         List<Order> page = hasMore ? fetched.subList(0, size) : fetched;

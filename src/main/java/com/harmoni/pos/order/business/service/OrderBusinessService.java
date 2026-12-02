@@ -160,7 +160,8 @@ public interface OrderBusinessService {
      * @param username the username used to determine the store and time zone
      * @param beforeId return only orders older than this id; {@code null} for the first page
      * @param limit    the most orders to return, clamped to the allowed range
+     * @param orderType the order-type code to scope to, or {@code null} for all channels
      * @return the page, newest first
      */
-    OrderPage getDailyPageByStore(String username, Integer beforeId, Integer limit);
+    OrderPage getDailyPageByStore(String username, Integer beforeId, Integer limit, String orderType);
 }

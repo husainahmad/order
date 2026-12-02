@@ -42,13 +42,15 @@ public interface OrderMapper {
      * @param until    end of the range, exclusive
      * @param beforeId return only orders older than this id; {@code null} for the first page
      * @param limit    the most orders to return
+     * @param storeServiceTypesId filter to this store service type, or {@code null} for all
      * @return the page, in the order it is displayed
      */
     List<Order> selectByStoreIdPaged(@Param("storeId") Integer storeId,
                                      @Param("from") Timestamp from,
                                      @Param("until") Timestamp until,
                                      @Param("beforeId") Integer beforeId,
-                                     @Param("limit") int limit);
+                                     @Param("limit") int limit,
+                                     @Param("storeServiceTypesId") Integer storeServiceTypesId);
     int updateByPrimaryKey(Order order);
     int updateStatusByIds(@Param("ids") List<Integer> ids,
                           @Param("status") String status,

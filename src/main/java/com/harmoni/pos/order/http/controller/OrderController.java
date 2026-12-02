@@ -112,6 +112,7 @@ public class OrderController {
      * @param username the username extracted from the X-Username header
      * @param limit    the most orders to return; defaults to 50, capped at 200
      * @param beforeId return only orders older than this id; omit it for the first page
+     * @param orderType the order-type code to scope to (DINE_IN/TAKEAWAY/DELIVERY); omit for all
      * @return a {@link ResponseEntity} containing the page and HTTP status 200
      */
     @GetMapping("/page")
@@ -119,9 +120,10 @@ public class OrderController {
     public ResponseEntity<RestAPIResponse> getOrderPage(
             @RequestHeader("X-Username") String username,
             @RequestParam(value = "limit", required = false) Integer limit,
-            @RequestParam(value = "beforeId", required = false) Integer beforeId) {
+            @RequestParam(value = "beforeId", required = false) Integer beforeId,
+            @RequestParam(value = "orderType", required = false) String orderType) {
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
-                .data(orderBusinessService.getDailyPageByStore(username, beforeId, limit))
+                .data(orderBusinessService.getDailyPageByStore(username, beforeId, limit, orderType))
                 .build();
         return new ResponseEntity<>(restAPIResponse, HttpStatus.OK);
     }

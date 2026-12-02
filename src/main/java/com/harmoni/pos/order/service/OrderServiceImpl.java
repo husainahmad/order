@@ -247,8 +247,9 @@ public class OrderServiceImpl implements OrderService {
      */
     @Override
     public List<Order> selectByStoreIdPaged(Integer storeId, Timestamp from, Timestamp until,
-                                            Integer beforeId, int limit) {
-        List<Order> orders = orderMapper.selectByStoreIdPaged(storeId, from, until, beforeId, limit);
+                                            Integer beforeId, int limit, Integer storeServiceTypesId) {
+        List<Order> orders = orderMapper.selectByStoreIdPaged(
+                storeId, from, until, beforeId, limit, storeServiceTypesId);
         attachCustomizations(orders);
         attachBatches(orders);
         return orders;

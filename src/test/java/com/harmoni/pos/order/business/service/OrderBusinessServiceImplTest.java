@@ -890,10 +890,10 @@ class OrderBusinessServiceImplTest {
         when(userService.getUserDetail("test-user")).thenReturn(userDto());
         // One more than the page size is fetched to find out whether another page exists.
         when(orderService.selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
-                any(), eq(3)))
+                any(), eq(3), any()))
                 .thenReturn(List.of(new Order().setId(9), new Order().setId(8), new Order().setId(7)));
 
-        OrderPage page = orderBusinessService.getDailyPageByStore("test-user", null, 2);
+        OrderPage page = orderBusinessService.getDailyPageByStore("test-user", null, 2, null);
 
         assertEquals(2, page.getOrders().size());
         assertEquals(9, page.getOrders().get(0).getId().intValue());
@@ -907,10 +907,10 @@ class OrderBusinessServiceImplTest {
     void getDailyPageByStore_shouldStopWhenThePageIsNotFull() {
         when(userService.getUserDetail("test-user")).thenReturn(userDto());
         when(orderService.selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
-                any(), eq(3)))
+                any(), eq(3), any()))
                 .thenReturn(List.of(new Order().setId(9)));
 
-        OrderPage page = orderBusinessService.getDailyPageByStore("test-user", null, 2);
+        OrderPage page = orderBusinessService.getDailyPageByStore("test-user", null, 2, null);
 
         assertEquals(1, page.getOrders().size());
         assertFalse(page.isHasMore());
@@ -921,28 +921,40 @@ class OrderBusinessServiceImplTest {
     void getDailyPageByStore_shouldPassTheCursorThrough() {
         when(userService.getUserDetail("test-user")).thenReturn(userDto());
         when(orderService.selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
-                eq(42), anyInt()))
+                eq(42), anyInt(), any()))
                 .thenReturn(List.of());
 
-        orderBusinessService.getDailyPageByStore("test-user", 42, 10);
+        orderBusinessService.getDailyPageByStore("test-user", 42, 10, null);
 
         verify(orderService).selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
-                eq(42), anyInt());
+                eq(42), anyInt(), any());
+    }
+
+    @Test
+    void getDailyPageByStore_shouldMapOrderTypeToStoreServiceType() {
+        when(userService.getUserDetail("test-user")).thenReturn(userDto());
+        when(orderService.selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
+                any(), anyInt(), any())).thenReturn(List.of());
+
+        orderBusinessService.getDailyPageByStore("test-user", null, 10, "TAKEAWAY");
+
+        verify(orderService).selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
+                any(), anyInt(), eq(3));
     }
 
     @Test
     void getDailyPageByStore_shouldClampThePageSize() {
         when(userService.getUserDetail("test-user")).thenReturn(userDto());
         when(orderService.selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
-                any(), anyInt())).thenReturn(List.of());
+                any(), anyInt(), any())).thenReturn(List.of());
 
-        orderBusinessService.getDailyPageByStore("test-user", null, 10_000);
+        orderBusinessService.getDailyPageByStore("test-user", null, 10_000, null);
         verify(orderService).selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
-                any(), eq(201));
+                any(), eq(201), any());
 
         // No size stated falls back to the default of 50, plus the look-ahead row.
-        orderBusinessService.getDailyPageByStore("test-user", null, null);
+        orderBusinessService.getDailyPageByStore("test-user", null, null, null);
         verify(orderService).selectByStoreIdPaged(any(), any(Timestamp.class), any(Timestamp.class),
-                any(), eq(51));
+                any(), eq(51), any());
     }
 }
