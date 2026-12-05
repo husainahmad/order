@@ -239,6 +239,15 @@ public class OrderServiceImpl implements OrderService {
         return orderMapper.selectIdsByTableNumber(storeId, tableNumber, from, until);
     }
 
+    @Override
+    public List<Integer> selectIdsByTableNumbers(Integer storeId, List<String> tableNumbers,
+                                                 Timestamp from, Timestamp until) {
+        if (storeId == null || tableNumbers == null || tableNumbers.isEmpty()) {
+            return List.of();
+        }
+        return orderMapper.selectIdsByTableNumbers(storeId, tableNumbers, from, until);
+    }
+
     /**
      * {@inheritDoc}
      * <p>

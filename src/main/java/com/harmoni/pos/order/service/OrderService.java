@@ -21,6 +21,9 @@ public interface OrderService {
     List<Integer> selectIdsByTableNumber(Integer storeId, String tableNumber,
                                          Timestamp from, Timestamp until);
 
+    List<Integer> selectIdsByTableNumbers(Integer storeId, List<String> tableNumbers,
+                                          Timestamp from, Timestamp until);
+
     /**
      * One page of a store's orders, newest first.
      *

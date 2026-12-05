@@ -40,7 +40,10 @@ public class BadRequestExceptionHandler {
     public ResponseEntity<RestAPIResponse> badRequestExceptionHandler(BusinessBadRequestException e, Locale locale) {
         String messageName = e.getMessage();
         Object[] args = e.getArgs();
-        String message = messageSource.getMessage(messageName, args, locale);
+        // Some business errors carry a literal message instead of a message key;
+        // fall back to it rather than letting NoSuchMessageException turn a 400
+        // into a 500.
+        String message = messageSource.getMessage(messageName, args, messageName, locale);
 
         RestAPIResponse restAPIResponse = RestAPIResponse.builder()
                 .httpStatus(HttpStatus.BAD_REQUEST.value())

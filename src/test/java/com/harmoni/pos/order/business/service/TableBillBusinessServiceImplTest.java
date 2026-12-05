@@ -5,6 +5,7 @@ import com.harmoni.pos.order.exception.BusinessUnAuthorizedRequestException;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderDiscountUpdate;
 import com.harmoni.pos.order.model.OrderStatus;
+import com.harmoni.pos.order.model.TableMergeGroup;
 import com.harmoni.pos.order.model.dto.StoreDto;
 import com.harmoni.pos.order.model.dto.TableDiscountDto;
 import com.harmoni.pos.order.model.dto.TablePaymentDto;
@@ -42,6 +43,9 @@ class TableBillBusinessServiceImplTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private TableMergeService tableMergeService;
 
     @InjectMocks
     private TableBillBusinessServiceImpl tableBillBusinessService;
@@ -128,7 +132,8 @@ class TableBillBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(
                 new UserDto().setStore(new StoreDto().setId(9).setTimeZone("Asia/Jakarta")));
-        when(orderService.selectIdsByTableNumber(eq(9), eq("3"), any(Timestamp.class), any(Timestamp.class)))
+        when(tableMergeService.resolveGroup(9, "3")).thenReturn(group("3"));
+        when(orderService.selectIdsByTableNumbers(eq(9), eq(List.of("3")), any(Timestamp.class), any(Timestamp.class)))
                 .thenReturn(List.of(1));
         when(orderService.selectByIds(List.of(1))).thenReturn(List.of(order(1, "100").setStoreId(5)));
 
@@ -145,8 +150,16 @@ class TableBillBusinessServiceImplTest {
     }
 
     private void mockTableOrderIds(String username, int storeId, List<Integer> ids) {
-        when(orderService.selectIdsByTableNumber(eq(storeId), eq("3"), any(Timestamp.class), any(Timestamp.class)))
+        when(tableMergeService.resolveGroup(storeId, "3")).thenReturn(group("3"));
+        when(orderService.selectIdsByTableNumbers(eq(storeId), eq(List.of("3")), any(Timestamp.class), any(Timestamp.class)))
                 .thenReturn(ids);
+    }
+
+    private TableMergeGroup group(String tableNumber) {
+        return new TableMergeGroup()
+                .setMasterTableNumber(tableNumber)
+                .setMemberTableNumbers(List.of())
+                .setTableNumbers(List.of(tableNumber));
     }
 
     private Order paidOrder(int id, String total) {

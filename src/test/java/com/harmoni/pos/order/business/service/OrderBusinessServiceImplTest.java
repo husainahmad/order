@@ -13,6 +13,7 @@ import com.harmoni.pos.order.model.OrderDetailSku;
 import com.harmoni.pos.order.model.OrderItemDiscount;
 import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.OrderStatus;
+import com.harmoni.pos.order.model.TableMergeGroup;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderDetailDto;
 import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
@@ -64,6 +65,9 @@ class OrderBusinessServiceImplTest {
 
     @Mock
     private OrderCustomerService orderCustomerService;
+
+    @Mock
+    private TableMergeService tableMergeService;
 
     @InjectMocks
     private OrderBusinessServiceImpl orderBusinessService;
@@ -846,7 +850,8 @@ class OrderBusinessServiceImplTest {
     @Test
     void getTableOrders_shouldHydrateTodaysOrdersForTable() {
         when(userService.getUserDetail("test-user")).thenReturn(userDto());
-        when(orderService.selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class)))
+        when(tableMergeService.resolveGroup(5, "2")).thenReturn(group("2"));
+        when(orderService.selectIdsByTableNumbers(eq(5), eq(List.of("2")), any(Timestamp.class), any(Timestamp.class)))
                 .thenReturn(List.of(9, 10));
         when(orderService.selectByIds(List.of(9, 10))).thenReturn(List.of(
                 new Order().setId(9),
@@ -855,13 +860,14 @@ class OrderBusinessServiceImplTest {
         List<Order> result = orderBusinessService.getTableOrders("test-user", "2");
 
         assertEquals(List.of(9, 10), result.stream().map(Order::getId).toList());
-        verify(orderService).selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class));
+        verify(orderService).selectIdsByTableNumbers(eq(5), eq(List.of("2")), any(Timestamp.class), any(Timestamp.class));
     }
 
     @Test
     void getTableOrdersResponse_shouldExcludePaidAndVoidFromRunningTotal() {
         when(userService.getUserDetail("test-user")).thenReturn(userDto());
-        when(orderService.selectIdsByTableNumber(eq(5), eq("2"), any(Timestamp.class), any(Timestamp.class)))
+        when(tableMergeService.resolveGroup(5, "2")).thenReturn(group("2"));
+        when(orderService.selectIdsByTableNumbers(eq(5), eq(List.of("2")), any(Timestamp.class), any(Timestamp.class)))
                 .thenReturn(List.of(9, 10, 11, 12));
         when(orderService.selectByIds(List.of(9, 10, 11, 12))).thenReturn(List.of(
                 new Order().setId(9).setStatus(OrderStatus.CONFIRMED).setGrandTotal(BigDecimal.TEN),
@@ -873,6 +879,15 @@ class OrderBusinessServiceImplTest {
 
         assertEquals(4, result.getOrders().size());
         assertEquals(0, BigDecimal.valueOf(15).compareTo(result.getRunningTotal()));
+        assertEquals("2", result.getMasterTableNumber());
+        assertEquals(List.of(), result.getMemberTableNumbers());
+    }
+
+    private TableMergeGroup group(String tableNumber) {
+        return new TableMergeGroup()
+                .setMasterTableNumber(tableNumber)
+                .setMemberTableNumbers(List.of())
+                .setTableNumbers(List.of(tableNumber));
     }
 
     @Test

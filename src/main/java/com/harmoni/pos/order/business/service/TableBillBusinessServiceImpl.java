@@ -7,6 +7,7 @@ import com.harmoni.pos.order.exception.BusinessUnAuthorizedRequestException;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderDiscountUpdate;
 import com.harmoni.pos.order.model.OrderStatus;
+import com.harmoni.pos.order.model.TableMergeGroup;
 import com.harmoni.pos.order.model.dto.TableDiscountDto;
 import com.harmoni.pos.order.model.dto.TablePaymentDto;
 import com.harmoni.pos.order.model.dto.UserDto;
@@ -34,6 +35,7 @@ public class TableBillBusinessServiceImpl implements TableBillBusinessService {
     private final OrderService orderService;
     private final OrderPaymentBusinessService orderPaymentBusinessService;
     private final UserService userService;
+    private final TableMergeService tableMergeService;
 
     @Override
     @Transactional(transactionManager = "transactionSQLTransactionManager")
@@ -42,8 +44,16 @@ public class TableBillBusinessServiceImpl implements TableBillBusinessService {
             throw new BusinessBadRequestException("Payment method is required", null);
         }
 
-        List<Order> orders = loadOrders(paymentDto.getTableNumber(), paymentDto.getOrderIds(), username);
-        return orderPaymentBusinessService.processPayments(orders, paymentDto.getPaymentId(), username);
+        UserDto userDto = userService.getUserDetail(username);
+        Integer storeId = userDto.getStore().getId();
+        Timestamp[] dailyRange = getDailyTimeRange(ZoneId.of(userDto.getStore().getTimeZone()));
+        TableMergeGroup group = tableMergeService.resolveGroup(storeId, paymentDto.getTableNumber());
+        List<Order> orders = loadOrders(storeId, group, paymentDto.getOrderIds(), dailyRange);
+        List<Order> paid = orderPaymentBusinessService.processPayments(
+                orders, paymentDto.getPaymentId(), username);
+        tableMergeService.releaseIfSettled(
+                storeId, paymentDto.getTableNumber(), username, dailyRange[0], dailyRange[1]);
+        return paid;
     }
 
     @Override
@@ -58,7 +68,11 @@ public class TableBillBusinessServiceImpl implements TableBillBusinessService {
             throw new BusinessBadRequestException("Discount cannot be negative", null);
         }
 
-        List<Order> orders = loadOrders(discountDto.getTableNumber(), discountDto.getOrderIds(), username);
+        UserDto userDto = userService.getUserDetail(username);
+        Integer storeId = userDto.getStore().getId();
+        Timestamp[] dailyRange = getDailyTimeRange(ZoneId.of(userDto.getStore().getTimeZone()));
+        TableMergeGroup group = tableMergeService.resolveGroup(storeId, discountDto.getTableNumber());
+        List<Order> orders = loadOrders(storeId, group, discountDto.getOrderIds(), dailyRange);
         BigDecimal currentTotal = orders.stream()
                 .map(order -> amount(order.getGrandTotal()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -97,18 +111,16 @@ public class TableBillBusinessServiceImpl implements TableBillBusinessService {
         return orders;
     }
 
-    private List<Order> loadOrders(String tableNumber, List<Integer> requestedIds, String username) {
-        if (tableNumber == null || tableNumber.isBlank()) {
+    private List<Order> loadOrders(Integer storeId, TableMergeGroup group,
+                                   List<Integer> requestedIds, Timestamp[] dailyRange) {
+        if (group == null || group.getMasterTableNumber() == null
+                || group.getMasterTableNumber().isBlank()) {
             throw new BusinessBadRequestException("Table number is required", null);
         }
 
-        UserDto userDto = userService.getUserDetail(username);
-        Integer storeId = userDto.getStore().getId();
-        ZoneId zoneId = ZoneId.of(userDto.getStore().getTimeZone());
-        Timestamp[] dailyRange = getDailyTimeRange(zoneId);
-
         Set<Integer> ids = new LinkedHashSet<>(
-                orderService.selectIdsByTableNumber(storeId, tableNumber, dailyRange[0], dailyRange[1]));
+                orderService.selectIdsByTableNumbers(
+                        storeId, group.getTableNumbers(), dailyRange[0], dailyRange[1]));
         if (requestedIds != null && !requestedIds.isEmpty()) {
             ids.retainAll(new LinkedHashSet<>(requestedIds));
         }

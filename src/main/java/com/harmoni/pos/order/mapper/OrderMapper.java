@@ -25,6 +25,11 @@ public interface OrderMapper {
                                          @Param("from") Timestamp from,
                                          @Param("until") Timestamp until);
 
+    List<Integer> selectIdsByTableNumbers(@Param("storeId") Integer storeId,
+                                          @Param("tableNumbers") List<String> tableNumbers,
+                                          @Param("from") Timestamp from,
+                                          @Param("until") Timestamp until);
+
     /**
      * One page of a store's orders, newest first, using a keyset cursor.
      * <p>

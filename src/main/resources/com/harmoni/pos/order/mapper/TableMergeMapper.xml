@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.harmoni.pos.order.mapper.TableMergeMapper">
+
+  <resultMap id="LinkResultMap" type="com.harmoni.pos.order.model.TableMergeLink">
+    <id column="tml_id" jdbcType="BIGINT" property="id" />
+    <result column="tml_store_id" jdbcType="INTEGER" property="storeId" />
+    <result column="tml_master_table_number" jdbcType="VARCHAR" property="masterTableNumber" />
+    <result column="tml_member_table_number" jdbcType="VARCHAR" property="memberTableNumber" />
+    <result column="tml_created_by" jdbcType="VARCHAR" property="createdBy" />
+    <result column="tml_created_at" jdbcType="TIMESTAMP" property="createdAt" />
+  </resultMap>
+
+  <sql id="Link_Column_List">
+    table_merge_links.id as tml_id,
+    table_merge_links.store_id as tml_store_id,
+    table_merge_links.master_table_number as tml_master_table_number,
+    table_merge_links.member_table_number as tml_member_table_number,
+    table_merge_links.created_by as tml_created_by,
+    table_merge_links.created_at as tml_created_at
+  </sql>
+
+  <select id="selectByStoreId" resultMap="LinkResultMap">
+    select
+    <include refid="Link_Column_List" />
+    from table_merge_links
+    where table_merge_links.store_id = #{storeId,jdbcType=INTEGER}
+    order by table_merge_links.master_table_number, table_merge_links.member_table_number
+  </select>
+
+  <select id="selectByMember" resultMap="LinkResultMap">
+    select
+    <include refid="Link_Column_List" />
+    from table_merge_links
+    where table_merge_links.store_id = #{storeId,jdbcType=INTEGER}
+      and table_merge_links.member_table_number = #{memberTableNumber,jdbcType=VARCHAR}
+    limit 1
+  </select>
+
+  <select id="selectByMaster" resultMap="LinkResultMap">
+    select
+    <include refid="Link_Column_List" />
+    from table_merge_links
+    where table_merge_links.store_id = #{storeId,jdbcType=INTEGER}
+      and table_merge_links.master_table_number = #{masterTableNumber,jdbcType=VARCHAR}
+    order by table_merge_links.member_table_number
+  </select>
+
+  <insert id="insertLink" parameterType="com.harmoni.pos.order.model.TableMergeLink">
+    insert into table_merge_links (store_id, master_table_number, member_table_number,
+      created_by, created_at)
+    values (#{storeId,jdbcType=INTEGER}, #{masterTableNumber,jdbcType=VARCHAR},
+      #{memberTableNumber,jdbcType=VARCHAR}, #{createdBy,jdbcType=VARCHAR},
+      #{createdAt,jdbcType=TIMESTAMP})
+  </insert>
+
+  <delete id="deleteByMember">
+    delete from table_merge_links
+    where store_id = #{storeId,jdbcType=INTEGER}
+      and member_table_number = #{memberTableNumber,jdbcType=VARCHAR}
+  </delete>
+
+  <delete id="deleteByMaster">
+    delete from table_merge_links
+    where store_id = #{storeId,jdbcType=INTEGER}
+      and master_table_number = #{masterTableNumber,jdbcType=VARCHAR}
+  </delete>
+
+  <update id="reparentMembers">
+    update table_merge_links
+    set master_table_number = #{newMaster,jdbcType=VARCHAR}
+    where store_id = #{storeId,jdbcType=INTEGER}
+      and master_table_number = #{oldMaster,jdbcType=VARCHAR}
+  </update>
+
+  <insert id="insertEvent" parameterType="com.harmoni.pos.order.model.TableMergeEvent">
+    insert into table_merge_events (store_id, action, master_table_number,
+      member_table_number, created_by, created_at)
+    values (#{storeId,jdbcType=INTEGER}, #{action,jdbcType=VARCHAR},
+      #{masterTableNumber,jdbcType=VARCHAR}, #{memberTableNumber,jdbcType=VARCHAR},
+      #{createdBy,jdbcType=VARCHAR}, #{createdAt,jdbcType=TIMESTAMP})
+  </insert>
+</mapper>

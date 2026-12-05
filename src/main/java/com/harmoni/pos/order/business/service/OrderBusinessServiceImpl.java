@@ -16,6 +16,7 @@ import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderPage;
 import com.harmoni.pos.order.model.OrderStatus;
 import com.harmoni.pos.order.model.OrderType;
+import com.harmoni.pos.order.model.TableMergeGroup;
 import com.harmoni.pos.order.model.dto.OrderDto;
 import com.harmoni.pos.order.model.dto.OrderItemsRequestDto;
 import com.harmoni.pos.order.model.dto.TableOrdersResponse;
@@ -88,6 +89,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
     private final OrderPromotionService orderPromotionService;
     private final OrderItemDiscountService orderItemDiscountService;
     private final OrderCustomerService orderCustomerService;
+    private final TableMergeService tableMergeService;
 
     /**
      * Calculates the subtotal of the order based on the sum of its order detail amounts.
@@ -475,10 +477,43 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
             return List.of();
         }
         UserDto userDto = userService.getUserDetail(username);
+        Integer storeId = userDto.getStore().getId();
         ZoneId zoneId = ZoneId.of(userDto.getStore().getTimeZone());
         Timestamp[] dailyRange = getDailyTimeRange(zoneId);
-        List<Integer> ids = orderService.selectIdsByTableNumber(
-                        userDto.getStore().getId(), tableNumber, dailyRange[0], dailyRange[1])
+        TableMergeGroup group = tableMergeService.resolveGroup(storeId, tableNumber);
+        return loadTableOrders(storeId, group, dailyRange);
+    }
+
+    @Override
+    public TableOrdersResponse getTableOrdersResponse(String username, String tableNumber) {
+        if (tableNumber == null || tableNumber.isBlank()) {
+            return new TableOrdersResponse()
+                    .setOrders(List.of())
+                    .setRunningTotal(BigDecimal.ZERO)
+                    .setMemberTableNumbers(List.of());
+        }
+        UserDto userDto = userService.getUserDetail(username);
+        Integer storeId = userDto.getStore().getId();
+        ZoneId zoneId = ZoneId.of(userDto.getStore().getTimeZone());
+        Timestamp[] dailyRange = getDailyTimeRange(zoneId);
+        TableMergeGroup group = tableMergeService.resolveGroup(storeId, tableNumber);
+        List<Order> orders = loadTableOrders(storeId, group, dailyRange);
+        BigDecimal runningTotal = orders.stream()
+                .filter(Objects::nonNull)
+                .filter(order -> order.getStatus() != OrderStatus.PAID
+                        && order.getStatus() != OrderStatus.VOID)
+                .map(order -> order.getGrandTotal() == null ? BigDecimal.ZERO : order.getGrandTotal())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new TableOrdersResponse()
+                .setOrders(orders)
+                .setRunningTotal(runningTotal)
+                .setMasterTableNumber(group.getMasterTableNumber())
+                .setMemberTableNumbers(group.getMemberTableNumbers());
+    }
+
+    private List<Order> loadTableOrders(Integer storeId, TableMergeGroup group, Timestamp[] dailyRange) {
+        List<Integer> ids = orderService.selectIdsByTableNumbers(
+                        storeId, group.getTableNumbers(), dailyRange[0], dailyRange[1])
                 .stream()
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
@@ -492,20 +527,6 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
                 .map(ordersById::get)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
-    }
-
-    @Override
-    public TableOrdersResponse getTableOrdersResponse(String username, String tableNumber) {
-        List<Order> orders = getTableOrders(username, tableNumber);
-        BigDecimal runningTotal = orders.stream()
-                .filter(Objects::nonNull)
-                .filter(order -> order.getStatus() != OrderStatus.PAID
-                        && order.getStatus() != OrderStatus.VOID)
-                .map(order -> order.getGrandTotal() == null ? BigDecimal.ZERO : order.getGrandTotal())
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new TableOrdersResponse()
-                .setOrders(orders)
-                .setRunningTotal(runningTotal);
     }
 
     /**

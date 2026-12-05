@@ -85,6 +85,9 @@ PENDING ──confirm──▶ CONFIRMED ──pay──▶ PAID
 - **Pay** (`PUT /api/v1/order`) marks the order `PAID` and writes `order_payments`.
 - **Void** (`PUT /api/v1/order/{orderId}/void`) marks the order `VOID`.
 - **Print** (`POST /api/v1/order/print`) calculates the order without persisting it.
+- **Merge tables** (`POST /api/v1/order/table/merge`) links a source table into a
+  master. The group stays open until the master is paid; orders keep their
+  original `table_number`.
 
 ## Confirmation flow
 
@@ -155,6 +158,22 @@ endpoint returns `{ orders, nextCursor, hasMore }`; pass `nextCursor` back as
 | Method | Path | Authority |
 | --- | --- | --- |
 | `PUT` | `/api/v1/order` | `order:view`, `terminal:view`, `availability:view`, `rbac:manage` |
+
+### Table bills and merges
+
+| Method | Path | Authority |
+| --- | --- | --- |
+| `GET` | `/api/v1/order/table/{tableNumber}` | `order:view`, `terminal:view`, `availability:view`, `rbac:manage` |
+| `PUT` | `/api/v1/order/table/pay` | same |
+| `POST` | `/api/v1/order/table/discount` | same |
+| `POST` | `/api/v1/order/table/merge` | same |
+| `POST` | `/api/v1/order/table/unmerge` | same |
+| `GET` | `/api/v1/order/table/merges` | same |
+
+A merge links one or more child tables to a master table (`table_merge_links`).
+The bill and payment endpoints resolve the whole group, and the links are
+released when the master is fully paid. Orders are never moved, so reporting per
+table stays accurate.
 
 ### Customer snapshots
 
