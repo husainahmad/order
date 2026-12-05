@@ -6,6 +6,7 @@ import com.harmoni.pos.order.model.CalculatedOrder;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderDetail;
 import com.harmoni.pos.order.model.OrderDetailSku;
+import com.harmoni.pos.order.model.dto.ChainDto;
 import com.harmoni.pos.order.model.dto.StoreDto;
 import com.harmoni.pos.order.model.dto.UserDto;
 import com.harmoni.pos.order.model.dto.pricing.AppliedDiscountDto;
@@ -170,6 +171,10 @@ public class OrderPromotionServiceImpl implements OrderPromotionService {
         if (store != null) {
             context.setStoreId(store.getId() == null ? null : store.getId().longValue());
             context.setZone(store.getTimeZone());
+            context.setChainId(store.getChainId() == null ? null : store.getChainId().longValue());
+            ChainDto chain = store.getChain();
+            context.setBrandId(chain == null || chain.getBrandId() == null
+                    ? null : chain.getBrandId().longValue());
         }
         return context;
     }

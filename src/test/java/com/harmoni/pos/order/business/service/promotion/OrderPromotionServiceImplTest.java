@@ -6,6 +6,7 @@ import com.harmoni.pos.order.model.CalculatedOrder;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderDetail;
 import com.harmoni.pos.order.model.OrderDetailSku;
+import com.harmoni.pos.order.model.dto.ChainDto;
 import com.harmoni.pos.order.model.dto.StoreDto;
 import com.harmoni.pos.order.model.dto.UserDto;
 import com.harmoni.pos.order.model.dto.pricing.AppliedDiscountDto;
@@ -70,7 +71,11 @@ class OrderPromotionServiceImplTest {
     }
 
     private static UserDto userDto() {
-        return new UserDto().setStore(new StoreDto().setId(5).setTimeZone("Australia/Sydney"));
+        return new UserDto().setStore(new StoreDto()
+                .setId(5)
+                .setTimeZone("Australia/Sydney")
+                .setChainId(3)
+                .setChain(new ChainDto().setId(3).setBrandId(2)));
     }
 
     private static PricedLineDto priced(int index, String gross, String discount, AppliedDiscountDto... discounts) {
@@ -133,6 +138,9 @@ class OrderPromotionServiceImplTest {
 
         assertEquals(5L, captor.getValue().getContext().getStoreId());
         assertEquals("Australia/Sydney", captor.getValue().getContext().getZone());
+        assertEquals(3L, captor.getValue().getContext().getChainId());
+        assertEquals(2L, captor.getValue().getContext().getBrandId(),
+                "brand- and chain-scoped promotions cannot match unless their ids are sent");
     }
 
     @Test

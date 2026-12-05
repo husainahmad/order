@@ -13,4 +13,12 @@ public class StoreDto {
     private String name;
     private String address;
     private String timeZone;
+
+    /**
+     * The chain the store belongs to. The menu service nests it in the store, and the
+     * promotion engine needs its id and brand to match chain- and brand-scoped
+     * promotions.
+     */
+    private Integer chainId;
+    private ChainDto chain;
 }
