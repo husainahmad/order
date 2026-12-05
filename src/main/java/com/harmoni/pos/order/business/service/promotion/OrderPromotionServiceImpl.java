@@ -15,6 +15,7 @@ import com.harmoni.pos.order.model.dto.pricing.OrderItemDiscountSnapshotDto;
 import com.harmoni.pos.order.model.dto.pricing.PricedLineDto;
 import com.harmoni.pos.order.model.dto.pricing.PromotionContextDto;
 import com.harmoni.pos.order.model.dto.pricing.PromotionPriceRequestDto;
+import com.harmoni.pos.order.model.dto.pricing.VoucherBenefitDto;
 import com.harmoni.pos.order.model.dto.pricing.PromotionPriceResponseDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -138,15 +139,38 @@ public class OrderPromotionServiceImpl implements OrderPromotionService {
         return lines;
     }
 
+    /**
+     * Converts the order and its lines into a request for the promotion engine.
+     *
+     * @param order   the order to price
+     * @param lines   the sale lines to price
+     * @param userDto the user making the request, for context
+     * @return a request object for the promotion engine
+     */
     private static PromotionPriceRequestDto toPriceRequest(Order order,
                                                            List<SaleLine> lines,
                                                            UserDto userDto) {
         PromotionPriceRequestDto request = new PromotionPriceRequestDto();
         request.setLines(toCartLines(lines));
         request.setContext(toContext(userDto));
+        if (order.getVoucherCode() != null && order.getVoucherDiscountType() != null) {
+            VoucherBenefitDto benefit = new VoucherBenefitDto();
+            benefit.setCode(order.getVoucherCode());
+            benefit.setName(order.getVoucherName());
+            benefit.setDiscountType(order.getVoucherDiscountType());
+            benefit.setDiscountValue(order.getVoucherDiscountValue());
+            request.setBenefit(benefit);
+        }
         return request;
     }
 
+    /**
+     * Converts the sale lines into the flat list of cart lines the promotion engine
+     * expects.
+     *
+     * @param lines the sale lines to convert
+     * @return a list of cart lines for the promotion engine
+     */
     private static List<CartLineDto> toCartLines(List<SaleLine> lines) {
         List<CartLineDto> cartLines = new ArrayList<>(lines.size());
         for (int i = 0; i < lines.size(); i++) {
@@ -165,6 +189,13 @@ public class OrderPromotionServiceImpl implements OrderPromotionService {
         return cartLines;
     }
 
+    /**
+     * Converts the user and their store into the context the promotion engine needs to
+     * evaluate time and location based rules.
+     *
+     * @param userDto the user making the request, for context
+     * @return a context object for the promotion engine
+     */
     private static PromotionContextDto toContext(UserDto userDto) {
         StoreDto store = userDto == null ? null : userDto.getStore();
         PromotionContextDto context = new PromotionContextDto();
@@ -195,6 +226,12 @@ public class OrderPromotionServiceImpl implements OrderPromotionService {
         }
     }
 
+    /**
+     * Converts the promotion engine's discount objects into the order's internal representation.
+     *
+     * @param pricedLine the priced line from the promotion engine
+     * @return a list of promotion discounts for the order
+     */
     private static List<CalculatedOrder.PromotionDiscount> toPromotionDiscounts(PricedLineDto pricedLine) {
         if (pricedLine.getDiscounts() == null || pricedLine.getDiscounts().isEmpty()) {
             return List.of();

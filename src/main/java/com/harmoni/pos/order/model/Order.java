@@ -43,6 +43,14 @@ public class Order {
     private OrderPayment orderPayment;
     private String remark;
     private String idempotencyKey;
+    /** Customer voucher used on this order, when one was auto-applied. */
+    private String voucherCode;
+    @JsonIgnore
+    private String voucherName;
+    @JsonIgnore
+    private DiscountType voucherDiscountType;
+    @JsonIgnore
+    private BigDecimal voucherDiscountValue;
     @JsonIgnore
     private String createdBy;
     private Date createdAt;

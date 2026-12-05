@@ -10,6 +10,10 @@ import com.harmoni.pos.order.model.dto.OrderPaymentDto;
 import com.harmoni.pos.order.model.dto.UserDto;
 import com.harmoni.pos.order.service.OrderPaymentService;
 import com.harmoni.pos.order.service.OrderService;
+import com.harmoni.pos.order.model.dto.TransactionEventPayload;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,11 +29,13 @@ import java.util.List;
  */
 @RequiredArgsConstructor
 @Service("orderPaymentBusinessService")
+@Slf4j
 public class OrderPaymentBusinessServiceImpl implements OrderPaymentBusinessService {
 
     private final OrderService orderService;
     private final OrderPaymentService orderPaymentService;
     private final UserService userService;
+    private final CustomerEventPublisher customerEventPublisher;
 
     @Override
     @Transactional(transactionManager = "transactionSQLTransactionManager")
@@ -50,6 +56,8 @@ public class OrderPaymentBusinessServiceImpl implements OrderPaymentBusinessServ
 
         UserDto userDto = userService.getUserDetail(username);
         Integer storeId = userDto.getStore().getId();
+        Integer brandId = userDto.getStore().getChain() == null ? null
+                : userDto.getStore().getChain().getBrandId();
         List<Order> payable = new ArrayList<>();
         for (Order order : orders) {
             if (!storeId.equals(order.getStoreId())) {
@@ -89,8 +97,40 @@ public class OrderPaymentBusinessServiceImpl implements OrderPaymentBusinessServ
             order.setStatus(OrderStatus.PAID);
             order.setUpdatedAt(now);
             order.setOrderPayment(payments.get(index));
+            emitPaidEvent(order, now, brandId);
         }
         return orders;
+    }
+
+    /**
+     * Writes the paid transaction to the outbox and attempts immediate delivery.
+     * <p>
+     * The outbox row is the reliability guard; the immediate attempt is what makes
+     * a voucher earned on this payment available before the customer's next order.
+     * A duplicate delivery is safe because the customer service is idempotent by
+     * orderId.
+     */
+    private void emitPaidEvent(Order order, Date paidAt, Integer brandId) {
+        orderService.recordPaidEvent(order, paidAt, brandId);
+        String payload = TransactionEventPayload.toJson(order, paidAt, brandId);
+        Runnable publish = () -> {
+            try {
+                customerEventPublisher.publish(payload);
+            } catch (Exception e) {
+                log.warn("Immediate customer event delivery failed for order {}: {}",
+                        order.getId(), e.getMessage());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publish.run();
+                }
+            });
+        } else {
+            publish.run();
+        }
     }
 
     private BigDecimal amount(BigDecimal value) {

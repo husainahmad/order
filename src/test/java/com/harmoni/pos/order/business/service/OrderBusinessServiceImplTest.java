@@ -1,5 +1,6 @@
 package com.harmoni.pos.order.business.service;
 
+import com.harmoni.pos.order.business.service.customer.CustomerLoyaltyService;
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.business.service.promotion.OrderPromotionService;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
@@ -68,6 +69,9 @@ class OrderBusinessServiceImplTest {
 
     @Mock
     private TableMergeService tableMergeService;
+
+    @Mock
+    private CustomerLoyaltyService customerLoyaltyService;
 
     @InjectMocks
     private OrderBusinessServiceImpl orderBusinessService;

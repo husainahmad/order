@@ -145,14 +145,14 @@ public class OrderServiceImpl implements OrderService {
             throw e;
         }
 
-        recordTransactionEvent(order);
         return order;
     }
 
-    private void recordTransactionEvent(Order order) {
+    @Override
+    public void recordPaidEvent(Order order, Date paidAt, Integer brandId) {
         outboxMapper.insert(new OrderTransactionOutbox()
                 .setOrderId(order.getId())
-                .setPayload(TransactionEventPayload.toJson(order))
+                .setPayload(TransactionEventPayload.toJson(order, paidAt, brandId))
                 .setCreatedAt(new Date(System.currentTimeMillis())));
     }
 
@@ -310,6 +310,24 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    /**
+     * Puts each line's customization choices back on the line they belong to.
+     * <p>
+     * The order queries join orders to details to lines but not to
+     * {@code order_detail_sku_customizations}, because that join multiplies every row by the
+     * number of choices on a line and the order mapper has no way to nest three levels of
+     * collection. So the choices are fetched separately and grouped by line here. Doing it
+     * here rather than in each caller is what stops the read paths drifting apart: an order
+     * returned for a receipt and the same order returned by a list endpoint should describe
+     * itself the same way, and a customised line that silently came back bare would print a
+     * receipt that does not match the sale.
+     * <p>
+     * A line with no choices is left with the field unset rather than an empty list, matching
+     * how a freshly built order behaves: the field is {@code NON_NULL}, so a plain line says
+     * nothing about customizations rather than claiming it had none.
+     *
+     * @param orders the orders just read, each already carrying its lines
+     */
     private void attachCustomizations(List<Order> orders) {
         if (ObjectUtils.isEmpty(orders)) {
             return;

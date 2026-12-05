@@ -22,5 +22,8 @@ public enum DiscountType {
     SPECIAL_PRICE,
 
     /** Manually keyed by a cashier, not linked to a promotion. */
-    MANUAL
+    MANUAL,
+
+    /** A customer loyalty voucher validated by the customer service. */
+    VOUCHER
 }

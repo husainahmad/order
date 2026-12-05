@@ -57,7 +57,7 @@ public class PromotionMenuService implements Serializable {
      * @throws BusinessBadRequestException if the menu service returned no price
      */
     public PromotionPriceResponseDto price(PromotionPriceRequestDto request, String username) {
-        String url = UriComponentsBuilder.fromHttpUrl(menuProperties.getPromotionPrice()).toUriString();
+        String url = UriComponentsBuilder.fromHttpUrl(menuProperties.getPromotionPriceInternal()).toUriString();
 
         RestAPIResponse restAPIResponse = restClientService.post(username, url, Mono.just(request),
                 PromotionPriceRequestDto.class).block();

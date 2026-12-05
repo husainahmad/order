@@ -17,6 +17,7 @@
     <result column="o_status" jdbcType="VARCHAR" property="status" />
     <result column="o_remark" jdbcType="VARCHAR" property="remark" />
     <result column="o_idempotency_key" jdbcType="VARCHAR" property="idempotencyKey" />
+    <result column="o_voucher_code" jdbcType="VARCHAR" property="voucherCode" />
     <result column="o_store_service_types_id" jdbcType="INTEGER" property="storeServiceTypesId" />
     <result column="o_created_at" jdbcType="TIMESTAMP" property="createdAt" />
     <result column="o_updated_at" jdbcType="TIMESTAMP" property="updatedAt" />
@@ -33,6 +34,7 @@
     o.customer_phone as o_customer_phone,
     o.table_number as o_table_number,
     o.status as o_status, o.remark as o_remark, o.idempotency_key as o_idempotency_key,
+    o.voucher_code as o_voucher_code,
     o.created_at as o_created_at, o.updated_at as o_updated_at
   </sql>
 
@@ -179,14 +181,14 @@
     insert into orders (order_no, sub_total, discount_total,
       grand_total, tax_total, store_id, 
       store_service_types_id, customer_id, customer_name, customer_phone, table_number, status, remark,
-      idempotency_key, created_at, updated_at
+      idempotency_key, voucher_code, created_at, updated_at
       )
     values (#{orderNo,jdbcType=VARCHAR}, #{subTotal,jdbcType=DOUBLE}, #{discountTotal,jdbcType=DOUBLE}, 
       #{grandTotal,jdbcType=DOUBLE}, #{taxTotal,jdbcType=DOUBLE}, #{store.id,jdbcType=INTEGER},
       #{storeServiceTypesId,jdbcType=INTEGER}, #{customerId,jdbcType=INTEGER}, #{customerName,jdbcType=VARCHAR},
       #{customerPhone,jdbcType=VARCHAR}, #{tableNumber,jdbcType=VARCHAR},
       #{status,jdbcType=VARCHAR}, #{remark,jdbcType=VARCHAR},
-      #{idempotencyKey,jdbcType=VARCHAR},
+      #{idempotencyKey,jdbcType=VARCHAR}, #{voucherCode,jdbcType=VARCHAR},
       #{createdAt,jdbcType=TIMESTAMP}, #{updatedAt,jdbcType=TIMESTAMP}
       )
   </insert>
@@ -206,6 +208,7 @@
       table_number = #{tableNumber,jdbcType=VARCHAR},
       status = #{status,jdbcType=VARCHAR},
       idempotency_key = #{idempotencyKey,jdbcType=VARCHAR},
+      voucher_code = #{voucherCode,jdbcType=VARCHAR},
       updated_at = #{updatedAt,jdbcType=TIMESTAMP}
     where id = #{id,jdbcType=INTEGER}
   </update>

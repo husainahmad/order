@@ -220,7 +220,7 @@ class OrderServiceImplTest {
     }
 
     @Test
-    void insertWithIdempotency_shouldRecordTransactionEventInOutbox() {
+    void insertWithIdempotency_shouldNotRecordTheTransactionEvent() {
         var detail = new OrderDetail().setId(1).setProductId(7).setAmount(new BigDecimal("12.50"));
         var order = new Order()
                 .setId(42)
@@ -233,11 +233,27 @@ class OrderServiceImplTest {
 
         orderService.insertWithIdempotency(order, null);
 
+        verify(outboxMapper, never()).insert(any());
+    }
+
+    @Test
+    void recordPaidEvent_shouldWriteThePaidPayload() {
+        var detail = new OrderDetail().setId(1).setProductId(7).setAmount(new BigDecimal("12.50"));
+        var order = new Order()
+                .setId(42)
+                .setOrderNo("ORD-42")
+                .setCustomerId(9)
+                .setStoreId(3)
+                .setGrandTotal(new BigDecimal("12.50"))
+                .setVoucherCode("LOYAL-1")
+                .setOrderDetails(List.of(detail));
+
+        orderService.recordPaidEvent(order, new java.util.Date(), 1);
+
         ArgumentCaptor<OrderTransactionOutbox> captor = ArgumentCaptor.forClass(OrderTransactionOutbox.class);
         verify(outboxMapper).insert(captor.capture());
-        assertEquals(42, captor.getValue().getOrderId().intValue());
-        assertTrue(captor.getValue().getPayload().contains("\"orderId\":42"));
-        assertNotNull(captor.getValue().getCreatedAt());
+        assertTrue(captor.getValue().getPayload().contains("\"voucherCode\":\"LOYAL-1\""));
+        assertTrue(captor.getValue().getPayload().contains("\"orderNo\":\"ORD-42\""));
     }
 
     @Test

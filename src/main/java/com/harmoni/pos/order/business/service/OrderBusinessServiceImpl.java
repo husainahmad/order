@@ -1,5 +1,6 @@
 package com.harmoni.pos.order.business.service;
 
+import com.harmoni.pos.order.business.service.customer.CustomerLoyaltyService;
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.business.service.promotion.OrderPromotionService;
 import com.harmoni.pos.order.component.CallerScope;
@@ -87,6 +88,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
     private final OrderDetailService orderDetailService;
     private final UserService userService;
     private final OrderPromotionService orderPromotionService;
+    private final CustomerLoyaltyService customerLoyaltyService;
     private final OrderItemDiscountService orderItemDiscountService;
     private final OrderCustomerService orderCustomerService;
     private final TableMergeService tableMergeService;
@@ -177,6 +179,20 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
      */
     @Override
     public CalculatedOrder calculateWithPromotions(OrderDto orderDto, String username) {
+        return calculateWithPromotions(orderDto, username, false);
+    }
+
+    /**
+     * Converts {@link OrderDto} into {@link Order}, performs all business calculations,
+     * and optionally claims a loyalty reward for the order.
+     *
+     * @param orderDto           the DTO containing order details
+     * @param username           the username used to get user/store context
+     * @param claimLoyaltyReward whether to attempt claiming a loyalty reward
+     * @return the calculated {@link CalculatedOrder}
+     */
+    private CalculatedOrder calculateWithPromotions(OrderDto orderDto, String username,
+                                                    boolean claimLoyaltyReward) {
         Order order = orderDto.toOrder();
         UserDto userDto = userService.getUserDetail(username);
         order.setStore(userDto.getStore());
@@ -186,12 +202,22 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
                 userDto.getStore().getId(), username));
 
         calculateSubtotal(order);
-        CalculatedOrder calculated = calculateDiscount(order, userDto, username);
-        calculateTax(order, orderDto);
-        calculateServiceCharge(order);
-        calculateGrandTotal(order);
+        if (claimLoyaltyReward) {
+            claimLoyaltyReward(order, userDto);
+        }
+        try {
+            CalculatedOrder calculated = calculateDiscount(order, userDto, username);
+            calculateTax(order, orderDto);
+            calculateServiceCharge(order);
+            calculateGrandTotal(order);
 
-        return new CalculatedOrder(order, calculated.lineDiscounts(), calculated.totalDiscount());
+            return new CalculatedOrder(order, calculated.lineDiscounts(), calculated.totalDiscount());
+        } catch (RuntimeException e) {
+            if (claimLoyaltyReward) {
+                releaseLoyaltyReward(order);
+            }
+            throw e;
+        }
     }
 
     /**
@@ -221,18 +247,72 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
      */
     @Override
     public Order confirm(OrderDto orderDto, String username, String idempotencyKey) {
-        CalculatedOrder calculated = calculateWithPromotions(orderDto, username);
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            Order existing = orderService.findByIdempotencyKey(idempotencyKey);
+            if (existing != null) {
+                return existing;
+            }
+        }
+        CalculatedOrder calculated = calculateWithPromotions(orderDto, username, true);
         Order order = calculated.order();
         order.setStatus(OrderStatus.CONFIRMED);
         order.setCreatedBy(username);
-        Order persisted = orderService.insertWithIdempotency(order, idempotencyKey);
+        Order persisted;
+        try {
+            persisted = orderService.insertWithIdempotency(order, idempotencyKey);
+        } catch (RuntimeException e) {
+            releaseLoyaltyReward(order);
+            throw e;
+        }
         if (persisted == order) {
             recordPromotionAudit(calculated);
             recordCustomerSnapshot(persisted);
         } else {
+            releaseLoyaltyReward(order);
             log.debug("Idempotency key {} replayed, not recording promotions again", idempotencyKey);
         }
         return persisted;
+    }
+
+    /**
+     * Attempts to claim the best available loyalty reward for the customer on the order.
+     * If a reward is successfully claimed, it is applied to the order.
+     *
+     * @param order   the order to apply the loyalty reward to
+     * @param userDto the user context containing store and brand information
+     */
+    private void claimLoyaltyReward(Order order, UserDto userDto) {
+        Integer customerId = order.getCustomerId();
+        if (customerId == null || customerId <= 0 || order.getOrderNo() == null) {
+            return;
+        }
+        Integer brandId = userDto == null || userDto.getStore() == null
+                || userDto.getStore().getChain() == null ? null
+                : userDto.getStore().getChain().getBrandId();
+        CustomerLoyaltyService.ReservedReward reward =
+                customerLoyaltyService.reserveBest(customerId, order.getOrderNo(), brandId);
+        if (reward == null) {
+            log.debug("No available loyalty voucher for customer {} on order {}",
+                    customerId, order.getOrderNo());
+            return;
+        }
+        log.info("Applied loyalty voucher {} for customer {} on order {}",
+                reward.code(), customerId, order.getOrderNo());
+        order.setVoucherCode(reward.code());
+        order.setVoucherName(reward.name());
+        order.setVoucherDiscountType(reward.discountType());
+        order.setVoucherDiscountValue(reward.discountValue());
+    }
+
+    /**
+     * Releases a previously claimed loyalty reward for the order, if any.
+     *
+     * @param order the order for which to release the loyalty reward
+     */
+    private void releaseLoyaltyReward(Order order) {
+        if (order.getVoucherCode() != null) {
+            customerLoyaltyService.release(order.getVoucherCode(), order.getOrderNo());
+        }
     }
 
     /**
@@ -434,9 +514,19 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         order.setUpdatedAt(new Date(System.currentTimeMillis()));
         orderService.voidOrderById(order);
         orderBatchService.voidByOrderId(orderId);
+        releaseLoyaltyReward(order);
         return order;
     }
 
+    /**
+     * Retrieves an order by its ID, ensuring the caller has access to the store.
+     *
+     * @param orderId the ID of the order to retrieve
+     * @param scope   the caller's scope for access control
+     * @return the order if found and accessible
+     * @throws BusinessBadRequestException if the order ID is invalid
+     * @throws ScopeAccessDeniedException  if the order is outside the caller's scope
+     */
     @Override
     public Order getOrderById(Integer orderId, CallerScope scope) {
         if (orderId == null || orderId <= 0) {
@@ -511,6 +601,14 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
                 .setMemberTableNumbers(group.getMemberTableNumbers());
     }
 
+    /**
+     * Loads orders for a specific table or group of merged tables within the daily time range.
+     *
+     * @param storeId    the ID of the store
+     * @param group      the table merge group containing the master and member table numbers
+     * @param dailyRange the start and end timestamps for the current day
+     * @return list of orders for the specified table(s)
+     */
     private List<Order> loadTableOrders(Integer storeId, TableMergeGroup group, Timestamp[] dailyRange) {
         List<Integer> ids = orderService.selectIdsByTableNumbers(
                         storeId, group.getTableNumbers(), dailyRange[0], dailyRange[1])

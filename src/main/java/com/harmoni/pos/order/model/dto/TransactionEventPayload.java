@@ -20,13 +20,20 @@ public class TransactionEventPayload {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private Integer orderId;
+    private String orderNo;
     private Integer customerId;
     private Integer storeId;
+    private Integer brandId;
     private BigDecimal totalAmount;
     private Date paidAt;
+    private String voucherCode;
     private List<TransactionItem> items;
 
     public static TransactionEventPayload from(Order order) {
+        return from(order, order.getCreatedAt(), null);
+    }
+
+    public static TransactionEventPayload from(Order order, Date paidAt, Integer brandId) {
         List<TransactionItem> items = order.getOrderDetails() == null
                 ? List.of()
                 : order.getOrderDetails().stream()
@@ -41,16 +48,23 @@ public class TransactionEventPayload {
                 : null;
         return new TransactionEventPayload()
                 .setOrderId(order.getId())
+                .setOrderNo(order.getOrderNo())
                 .setCustomerId(customerId)
                 .setStoreId(order.getStoreId())
+                .setBrandId(brandId)
                 .setTotalAmount(order.getGrandTotal())
-                .setPaidAt(order.getCreatedAt())
+                .setPaidAt(paidAt)
+                .setVoucherCode(order.getVoucherCode())
                 .setItems(items);
     }
 
     public static String toJson(Order order) {
+        return toJson(order, order.getCreatedAt(), null);
+    }
+
+    public static String toJson(Order order, Date paidAt, Integer brandId) {
         try {
-            return MAPPER.writeValueAsString(from(order));
+            return MAPPER.writeValueAsString(from(order, paidAt, brandId));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Cannot serialize transaction event for order " + order.getId(), e);
         }

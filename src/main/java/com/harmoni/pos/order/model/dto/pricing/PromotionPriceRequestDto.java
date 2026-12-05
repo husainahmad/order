@@ -15,4 +15,6 @@ public class PromotionPriceRequestDto {
     private List<CartLineDto> lines;
 
     private PromotionContextDto context;
+
+    private VoucherBenefitDto benefit;
 }

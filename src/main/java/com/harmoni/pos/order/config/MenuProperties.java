@@ -24,6 +24,11 @@ public class MenuProperties {
     private String promotionPrice;
 
     /**
+     * Internal menu endpoint that also accepts a validated customer voucher benefit.
+     */
+    private String promotionPriceInternal;
+
+    /**
      * Menu endpoint that confirms a basket and names and prices every line in it.
      * <p>
      * This is the call that populates an order. It returns the product, category, SKU and

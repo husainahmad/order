@@ -30,7 +30,7 @@ class PromotionMenuServiceTest {
     void setUp() {
         restClientService = mock(RestClientService.class);
         MenuProperties menuProperties = new MenuProperties();
-        menuProperties.setPromotionPrice("http://menu:8082/api/v1/promotion/price");
+        menuProperties.setPromotionPriceInternal("http://menu:8082/internal/v1/promotion/price");
         promotionMenuService = new PromotionMenuService(restClientService, menuProperties);
     }
 
@@ -44,7 +44,7 @@ class PromotionMenuServiceTest {
 
         PromotionPriceResponseDto out = promotionMenuService.price(request, "u");
         assertNotNull(out);
-        verify(restClientService).post(eq("u"), contains("/api/v1/promotion/price"), any(Publisher.class),
+        verify(restClientService).post(eq("u"), contains("/internal/v1/promotion/price"), any(Publisher.class),
                 eq(PromotionPriceRequestDto.class));
     }
 

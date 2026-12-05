@@ -12,6 +12,7 @@ public interface OrderService {
     int deleteByPrimaryKey(Integer id);
     int insert(Order order);
     Order insertWithIdempotency(Order order, String idempotencyKey);
+    void recordPaidEvent(Order order, Date paidAt, Integer brandId);
     Order selectByPrimaryKey(Integer id);
     List<Order> selectByIds(List<Integer> ids);
     Order selectByIdWithPayment(Integer id);
