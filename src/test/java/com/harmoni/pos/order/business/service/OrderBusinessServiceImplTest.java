@@ -1,6 +1,7 @@
 package com.harmoni.pos.order.business.service;
 
 import com.harmoni.pos.order.business.service.customer.CustomerLoyaltyService;
+import com.harmoni.pos.order.business.service.menu.MenuService;
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.business.service.promotion.OrderPromotionService;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
@@ -39,6 +40,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -73,6 +75,9 @@ class OrderBusinessServiceImplTest {
     @Mock
     private CustomerLoyaltyService customerLoyaltyService;
 
+    @Mock
+    private MenuService menuService;
+
     @InjectMocks
     private OrderBusinessServiceImpl orderBusinessService;
 
@@ -105,7 +110,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
 
@@ -124,7 +129,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
 
@@ -142,7 +147,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
 
@@ -162,7 +167,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
         when(orderService.insertWithIdempotency(any(), any())).thenAnswer(invocation -> {
@@ -185,7 +190,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
         when(orderService.insertWithIdempotency(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -205,7 +210,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
         when(orderService.insertWithIdempotency(any(), eq("idem-key-1"))).thenReturn(existingOrder);
@@ -224,7 +229,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
 
@@ -344,7 +349,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString())).thenReturn(orderDetails);
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean())).thenReturn(orderDetails);
         promotionsGrantNothing();
 
         Order result = orderBusinessService.calculate(orderDto, username);
@@ -370,7 +375,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(BigDecimal.valueOf(100))));
         when(orderPromotionService.applyPromotions(any(), any(), anyString()))
                 .thenAnswer(invocation -> {
@@ -394,7 +399,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(BigDecimal.valueOf(50))));
         promotionsGrantNothing();
         when(orderService.insertWithIdempotency(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -414,7 +419,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(BigDecimal.valueOf(50))));
         promotionsGrantNothing();
         when(orderService.insertWithIdempotency(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -435,7 +440,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(BigDecimal.valueOf(50))));
         promotionsGrantNothing();
         when(orderService.insertWithIdempotency(any(), eq("idem-key-1"))).thenReturn(existingOrder);
@@ -455,7 +460,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(BigDecimal.valueOf(50))));
         promotionsGrantNothing();
         when(orderService.insertWithIdempotency(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -484,7 +489,7 @@ class OrderBusinessServiceImplTest {
         when(orderService.selectByPrimaryKey(42)).thenReturn(existing);
         when(orderBatchService.findByIdempotencyKey(42, "idem-2")).thenReturn(null);
         when(userService.getUserDetail(username)).thenReturn(userDto());
-        when(orderDetailService.populateOrderDetail(anyList(), eq(5), eq(username)))
+        when(orderDetailService.populateOrderDetail(anyList(), eq(5), eq(username), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(addedDetail));
         when(orderPromotionService.applyPromotions(any(), any(), eq(username)))
                 .thenAnswer(invocation -> {
@@ -537,7 +542,7 @@ class OrderBusinessServiceImplTest {
         Order result = orderBusinessService.appendBatch(request, username, "idem-2");
 
         assertSame(existing, result);
-        verify(orderDetailService, never()).populateOrderDetail(any(), anyInt(), anyString());
+        verify(orderDetailService, never()).populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean());
         verify(orderBatchService, never()).insertWithIdempotency(any(), anyString());
     }
 
@@ -568,7 +573,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString())).thenReturn(orderDetails);
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean())).thenReturn(orderDetails);
         when(orderPromotionService.applyPromotions(any(), any(), anyString()))
                 .thenAnswer(invocation -> new CalculatedOrder(invocation.getArgument(0),
                         List.of(new CalculatedOrder.LineDiscount(null,
@@ -592,7 +597,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         when(orderPromotionService.applyPromotions(any(), any(), anyString()))
                 .thenAnswer(invocation -> new CalculatedOrder(invocation.getArgument(0),
@@ -615,7 +620,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         promotionsGrantNothing();
         when(orderPromotionService.toSnapshots(any())).thenReturn(List.of());
@@ -634,7 +639,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(new BigDecimal("100.00"))));
         when(orderPromotionService.applyPromotions(any(), any(), anyString()))
                 .thenAnswer(invocation -> new CalculatedOrder(invocation.getArgument(0),
@@ -680,7 +685,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString())).thenReturn(orderDetails);
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean())).thenReturn(orderDetails);
         promotionsGrantNothing();
         when(orderPromotionService.toSnapshots(any())).thenReturn(List.of(snapshot()));
         when(orderItemDiscountService.recordSnapshot(anyList())).thenReturn(List.of(
@@ -714,7 +719,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString())).thenReturn(orderDetails);
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean())).thenReturn(orderDetails);
         promotionsGrantNothing();
         when(orderPromotionService.toSnapshots(any())).thenReturn(List.of(snapshot()));
         when(orderItemDiscountService.recordSnapshot(anyList()))
@@ -740,7 +745,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString())).thenReturn(orderDetails);
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean())).thenReturn(orderDetails);
         promotionsGrantNothing();
         when(orderPromotionService.toSnapshots(any())).thenReturn(List.of(snapshot()));
         when(orderItemDiscountService.recordSnapshot(anyList()))
@@ -778,7 +783,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString())).thenReturn(orderDetails);
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean())).thenReturn(orderDetails);
         promotionsGrantNothing();
         when(orderPromotionService.toSnapshots(any())).thenReturn(List.of());
         when(orderService.insertWithIdempotency(any(), any()))
@@ -813,7 +818,7 @@ class OrderBusinessServiceImplTest {
 
         when(userService.getUserDetail(username)).thenReturn(userDto());
         when(orderService.generateOrderNo(any())).thenReturn("ORD5-20250101000000-ABC123");
-        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString()))
+        when(orderDetailService.populateOrderDetail(any(), anyInt(), anyString(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of(new OrderDetail().setAmount(BigDecimal.valueOf(50))));
         promotionsGrantNothing();
 

@@ -1,6 +1,7 @@
 package com.harmoni.pos.order.business.service;
 
 import com.harmoni.pos.order.business.service.customer.CustomerLoyaltyService;
+import com.harmoni.pos.order.business.service.menu.MenuService;
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.business.service.promotion.OrderPromotionService;
 import com.harmoni.pos.order.component.CallerScope;
@@ -89,6 +90,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
     private final UserService userService;
     private final OrderPromotionService orderPromotionService;
     private final CustomerLoyaltyService customerLoyaltyService;
+    private final MenuService menuService;
     private final OrderItemDiscountService orderItemDiscountService;
     private final OrderCustomerService orderCustomerService;
     private final TableMergeService tableMergeService;
@@ -179,7 +181,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
      */
     @Override
     public CalculatedOrder calculateWithPromotions(OrderDto orderDto, String username) {
-        return calculateWithPromotions(orderDto, username, false);
+        return calculateWithPromotions(orderDto, username, false, false);
     }
 
     /**
@@ -192,20 +194,21 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
      * @return the calculated {@link CalculatedOrder}
      */
     private CalculatedOrder calculateWithPromotions(OrderDto orderDto, String username,
-                                                    boolean claimLoyaltyReward) {
+                                                    boolean claimLoyaltyReward,
+                                                    boolean reserveStock) {
         Order order = orderDto.toOrder();
         UserDto userDto = userService.getUserDetail(username);
         order.setStore(userDto.getStore());
         order.setOrderNo(orderService.generateOrderNo(order));
         order.setCustomerId(resolveCustomerId(orderDto));
-        order.setOrderDetails(orderDetailService.populateOrderDetail(orderDto.getOrderDetailDtos(),
-                userDto.getStore().getId(), username));
-
-        calculateSubtotal(order);
-        if (claimLoyaltyReward) {
-            claimLoyaltyReward(order, userDto);
-        }
         try {
+            order.setOrderDetails(orderDetailService.populateOrderDetail(orderDto.getOrderDetailDtos(),
+                    userDto.getStore().getId(), username, order.getOrderNo(), 0, reserveStock));
+
+            calculateSubtotal(order);
+            if (claimLoyaltyReward) {
+                claimLoyaltyReward(order, userDto);
+            }
             CalculatedOrder calculated = calculateDiscount(order, userDto, username);
             calculateTax(order, orderDto);
             calculateServiceCharge(order);
@@ -213,6 +216,9 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
 
             return new CalculatedOrder(order, calculated.lineDiscounts(), calculated.totalDiscount());
         } catch (RuntimeException e) {
+            if (reserveStock) {
+                releaseInventory(order.getOrderNo(), username);
+            }
             if (claimLoyaltyReward) {
                 releaseLoyaltyReward(order);
             }
@@ -253,7 +259,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
                 return existing;
             }
         }
-        CalculatedOrder calculated = calculateWithPromotions(orderDto, username, true);
+        CalculatedOrder calculated = calculateWithPromotions(orderDto, username, true, true);
         Order order = calculated.order();
         order.setStatus(OrderStatus.CONFIRMED);
         order.setCreatedBy(username);
@@ -261,6 +267,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         try {
             persisted = orderService.insertWithIdempotency(order, idempotencyKey);
         } catch (RuntimeException e) {
+            releaseInventory(order.getOrderNo(), username);
             releaseLoyaltyReward(order);
             throw e;
         }
@@ -272,6 +279,14 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
             log.debug("Idempotency key {} replayed, not recording promotions again", idempotencyKey);
         }
         return persisted;
+    }
+
+    private void releaseInventory(String orderNo, String username) {
+        try {
+            menuService.releaseInventory(orderNo, username);
+        } catch (RuntimeException e) {
+            log.warn("Could not release inventory for order {}: {}", orderNo, e.getMessage());
+        }
     }
 
     /**
@@ -350,20 +365,20 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         }
 
         UserDto userDto = userService.getUserDetail(username);
-        List<OrderDetail> newDetails = orderDetailService.populateOrderDetail(
-                request.getOrderDetailDtos(), userDto.getStore().getId(), username);
-        Order batchOrder = new Order()
-                .setStore(userDto.getStore())
-                .setOrderDetails(newDetails);
-        calculateSubtotal(batchOrder);
-        CalculatedOrder calculated = orderPromotionService.applyPromotions(batchOrder, userDto, username);
-
         int nextBatchNumber = orderBatchService.selectByOrderId(orderId).stream()
                 .map(OrderBatch::getBatchNumber)
                 .filter(Objects::nonNull)
                 .mapToInt(Integer::intValue)
                 .max()
                 .orElse(0) + 1;
+        List<OrderDetail> newDetails = orderDetailService.populateOrderDetail(
+                request.getOrderDetailDtos(), userDto.getStore().getId(), username,
+                order.getOrderNo(), nextBatchNumber, true);
+        Order batchOrder = new Order()
+                .setStore(userDto.getStore())
+                .setOrderDetails(newDetails);
+        calculateSubtotal(batchOrder);
+        CalculatedOrder calculated = orderPromotionService.applyPromotions(batchOrder, userDto, username);
         Date now = new Date(System.currentTimeMillis());
         OrderBatch batch = new OrderBatch()
                 .setOrderId(orderId)
@@ -373,7 +388,13 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
                 .setCreatedBy(username)
                 .setConfirmedAt(now)
                 .setConfirmedBy(username);
-        OrderBatch inserted = orderBatchService.insertWithIdempotency(batch, idempotencyKey);
+        OrderBatch inserted;
+        try {
+            inserted = orderBatchService.insertWithIdempotency(batch, idempotencyKey);
+        } catch (RuntimeException e) {
+            menuService.releaseInventory(order.getOrderNo(), nextBatchNumber, username);
+            throw e;
+        }
         if (inserted != batch) {
             return orderService.selectByIdWithPayment(orderId);
         }
@@ -445,7 +466,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
                 List<OrderItemDiscount> forLine = discounts.stream()
                         .filter(discount -> orderDetailSku.getId() != null
                                 && orderDetailSku.getId().longValue() == discount.getOrderItemId())
-                        .collect(Collectors.toList());
+                        .toList();
                 if (!forLine.isEmpty()) {
                     orderDetailSku.setDiscounts(forLine);
                 }
@@ -515,6 +536,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         orderService.voidOrderById(order);
         orderBatchService.voidByOrderId(orderId);
         releaseLoyaltyReward(order);
+        releaseInventory(order.getOrderNo(), username);
         return order;
     }
 
@@ -614,7 +636,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
                         storeId, group.getTableNumbers(), dailyRange[0], dailyRange[1])
                 .stream()
                 .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+                .toList();
         if (ids.isEmpty()) {
             return List.of();
         }
@@ -624,7 +646,7 @@ public class OrderBusinessServiceImpl implements OrderBusinessService {
         return ids.stream()
                 .map(ordersById::get)
                 .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     /**

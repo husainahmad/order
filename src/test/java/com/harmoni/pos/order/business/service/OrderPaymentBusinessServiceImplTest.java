@@ -1,5 +1,6 @@
 package com.harmoni.pos.order.business.service;
 
+import com.harmoni.pos.order.business.service.menu.MenuService;
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.exception.BusinessUnAuthorizedRequestException;
 import com.harmoni.pos.order.model.Order;
@@ -42,6 +43,9 @@ class OrderPaymentBusinessServiceImplTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private MenuService menuService;
 
     @InjectMocks
     private OrderPaymentBusinessServiceImpl orderPaymentBusinessService;

@@ -7,6 +7,7 @@ import com.harmoni.pos.order.business.service.rest.RestClientService;
 import com.harmoni.pos.order.config.MenuProperties;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
 import com.harmoni.pos.order.http.response.RestAPIResponse;
+import com.harmoni.pos.order.model.dto.InventoryReservationRequestDto;
 import com.harmoni.pos.order.model.dto.ValidateOrderItemsRequestDto;
 import com.harmoni.pos.order.model.dto.ValidateOrderItemsResponseDto;
 import lombok.RequiredArgsConstructor;
@@ -68,5 +69,73 @@ public class MenuService implements Serializable {
 
         return objectMapper.convertValue(restAPIResponse.getData(),
                 ValidateOrderItemsResponseDto.class);
+    }
+
+    /**
+     * Reserves stock for a confirmed order or one appended batch.
+     *
+     * @param request  the order, store and flattened SKU/option quantities
+     * @param username the operator the call is made on behalf of
+     */
+    public void reserve(InventoryReservationRequestDto request, String username) {
+        RestAPIResponse response = restClientService
+                .post(username, menuProperties.getInventoryReserve(), Mono.just(request),
+                        InventoryReservationRequestDto.class)
+                .block();
+        if (response == null) {
+            throw new BusinessBadRequestException("exception.inventory.reserve.unavailable", null);
+        }
+    }
+
+    /**
+     * Commits every reservation held for a paid order.
+     *
+     * @param orderNo  the order whose reservations should be committed
+     * @param username the operator the call is made on behalf of
+     */
+    public void commitInventory(String orderNo, String username) {
+        String url = String.format(menuProperties.getInventoryCommit(), encode(orderNo));
+        RestAPIResponse response = restClientService
+                .post(username, url, Mono.empty(), Object.class)
+                .block();
+        if (response == null) {
+            throw new BusinessBadRequestException("exception.inventory.commit.unavailable", null);
+        }
+    }
+
+    /**
+     * Releases reservations for a failed or voided order.
+     *
+     * @param orderNo  the order whose reservations should be released
+     * @param username the operator the call is made on behalf of
+     */
+    public void releaseInventory(String orderNo, String username) {
+        releaseInventory(orderNo, null, username);
+    }
+
+    /**
+     * Releases reservations for one appended batch, or every reservation for an
+     * order when {@code batchNo} is {@code null}.
+     *
+     * @param orderNo  the order whose reservations should be released
+     * @param batchNo  the appended batch to release, or {@code null} for all
+     * @param username the operator the call is made on behalf of
+     */
+    public void releaseInventory(String orderNo, Integer batchNo, String username) {
+        String url = String.format(menuProperties.getInventoryRelease(), encode(orderNo));
+        if (batchNo != null) {
+            url = url + "?batchNo=" + batchNo;
+        }
+        RestAPIResponse response = restClientService
+                .post(username, url, Mono.empty(), Object.class)
+                .block();
+        if (response == null) {
+            throw new BusinessBadRequestException("exception.inventory.release.unavailable", null);
+        }
+    }
+
+    private static String encode(String value) {
+        return java.net.URLEncoder.encode(value == null ? "" : value, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20");
     }
 }

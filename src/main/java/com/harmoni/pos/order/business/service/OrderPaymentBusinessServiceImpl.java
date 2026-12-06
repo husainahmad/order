@@ -1,5 +1,6 @@
 package com.harmoni.pos.order.business.service;
 
+import com.harmoni.pos.order.business.service.menu.MenuService;
 import com.harmoni.pos.order.business.service.menu.UserService;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
 import com.harmoni.pos.order.exception.BusinessUnAuthorizedRequestException;
@@ -35,6 +36,7 @@ public class OrderPaymentBusinessServiceImpl implements OrderPaymentBusinessServ
     private final OrderService orderService;
     private final OrderPaymentService orderPaymentService;
     private final UserService userService;
+    private final MenuService menuService;
     private final CustomerEventPublisher customerEventPublisher;
 
     @Override
@@ -97,6 +99,7 @@ public class OrderPaymentBusinessServiceImpl implements OrderPaymentBusinessServ
             order.setStatus(OrderStatus.PAID);
             order.setUpdatedAt(now);
             order.setOrderPayment(payments.get(index));
+            commitInventory(order, username);
             emitPaidEvent(order, now, brandId);
         }
         return orders;
@@ -130,6 +133,21 @@ public class OrderPaymentBusinessServiceImpl implements OrderPaymentBusinessServ
             });
         } else {
             publish.run();
+        }
+    }
+
+    /**
+     * Commits the stock held by the confirmed order. A failure leaves the reservation
+     * in place, so the stock stays held and can be retried without overselling.
+     */
+    private void commitInventory(Order order, String username) {
+        if (order.getOrderNo() == null) {
+            return;
+        }
+        try {
+            menuService.commitInventory(order.getOrderNo(), username);
+        } catch (RuntimeException e) {
+            log.warn("Could not commit inventory for order {}: {}", order.getOrderNo(), e.getMessage());
         }
     }
 

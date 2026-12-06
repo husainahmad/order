@@ -31,4 +31,19 @@ public class ValidateOrderItemsRequestDto {
      * The lines being ordered.
      */
     private List<ValidateOrderItemRequestDto> items = new ArrayList<>();
+
+    /**
+     * Order number to hold stock against when {@link #reserveStock} is true.
+     */
+    private String orderNo;
+
+    /**
+     * Appended batch number for a reservation, zero for a new order.
+     */
+    private Integer batchNo = 0;
+
+    /**
+     * Whether the menu service should validate and reserve stock in one call.
+     */
+    private boolean reserveStock;
 }

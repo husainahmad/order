@@ -137,13 +137,27 @@ public class OrderDetailServiceImpl implements OrderDetailService {
     @Override
     public List<OrderDetail> populateOrderDetail(List<OrderDetailDto> orderDetailDtos, Integer storeId,
                                                  String username) {
+        return populateOrderDetail(orderDetailDtos, storeId, username, null, 0, false);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<OrderDetail> populateOrderDetail(List<OrderDetailDto> orderDetailDtos, Integer storeId,
+                                                 String username, String orderNo, Integer batchNo,
+                                                 boolean reserveStock) {
         if (ObjectUtils.isEmpty(orderDetailDtos)) {
             return new ArrayList<>();
         }
 
         List<RequestedLine> requested = flatten(orderDetailDtos);
+        ValidateOrderItemsRequestDto validationRequest = toValidationRequest(storeId, requested);
+        validationRequest.setOrderNo(orderNo);
+        validationRequest.setBatchNo(batchNo == null ? 0 : batchNo);
+        validationRequest.setReserveStock(reserveStock);
         ValidateOrderItemsResponseDto confirmed = menuService.validateOrderItems(
-                toValidationRequest(storeId, requested), username);
+                validationRequest, username);
 
         if (confirmed == null || !confirmed.isValid()) {
             // The menu service rejects a bad basket outright rather than answering with a

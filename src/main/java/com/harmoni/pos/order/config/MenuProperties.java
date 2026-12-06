@@ -36,4 +36,19 @@ public class MenuProperties {
      * service can store the sale as it was sold instead of looking each of them up again.
      */
     private String validateOrderItems;
+
+    /**
+     * Internal menu endpoint that reserves stock for a confirmed order.
+     */
+    private String inventoryReserve;
+
+    /**
+     * Internal menu endpoint that commits the reservations for a paid order.
+     */
+    private String inventoryCommit;
+
+    /**
+     * Internal menu endpoint that releases the reservations for a failed or voided order.
+     */
+    private String inventoryRelease;
 }
