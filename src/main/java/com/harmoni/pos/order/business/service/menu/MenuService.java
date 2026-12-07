@@ -1,13 +1,12 @@
 package com.harmoni.pos.order.business.service.menu;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.harmoni.pos.order.business.service.rest.RestClientService;
 import com.harmoni.pos.order.config.MenuProperties;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
-import com.harmoni.pos.order.http.response.RestAPIResponse;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.harmoni.pos.order.model.dto.InventoryReservationRequestDto;
+import com.harmoni.pos.order.model.dto.RecommendationProductDto;
+import com.harmoni.pos.order.model.dto.ResolveProductsRequestDto;
 import com.harmoni.pos.order.model.dto.ValidateOrderItemsRequestDto;
 import com.harmoni.pos.order.model.dto.ValidateOrderItemsResponseDto;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +14,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 import java.io.Serializable;
+import java.util.List;
 
 /**
  * Service class responsible for fetching menu-related data such as SKUs with prices and products with names.
@@ -29,10 +29,6 @@ public class MenuService implements Serializable {
 
     private final RestClientService restClientService;
     private final MenuProperties menuProperties;
-
-    private final ObjectMapper objectMapper = new ObjectMapper()
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-            .configure(JsonParser.Feature.ALLOW_UNQUOTED_FIELD_NAMES, true);
 
     /**
      * Asks the menu service to confirm a whole basket and to name and price every line in it.
@@ -54,21 +50,13 @@ public class MenuService implements Serializable {
      */
     public ValidateOrderItemsResponseDto validateOrderItems(ValidateOrderItemsRequestDto request,
                                                             String username) {
-        RestAPIResponse restAPIResponse = restClientService
-                .post(username, menuProperties.getValidateOrderItems(), Mono.just(request),
-                        ValidateOrderItemsRequestDto.class)
-                .block();
-
-        if (restAPIResponse == null || restAPIResponse.getData() == null) {
-            // Deliberately not an empty answer. Silence here has to be distinguishable from
-            // a genuinely empty basket: dropping a line that was never checked would sell
-            // something the catalogue may no longer stock, at no price, with nothing in the
-            // order to say why.
-            throw new BusinessBadRequestException("exception.validateOrderItems.unavailable", null);
-        }
-
-        return objectMapper.convertValue(restAPIResponse.getData(),
-                ValidateOrderItemsResponseDto.class);
+        return restClientService
+                .postData(username, menuProperties.getValidateOrderItems(), Mono.just(request),
+                        ValidateOrderItemsRequestDto.class,
+                        new TypeReference<ValidateOrderItemsResponseDto>() { })
+                .blockOptional()
+                .orElseThrow(() -> new BusinessBadRequestException(
+                        "exception.validateOrderItems.unavailable", null));
     }
 
     /**
@@ -78,13 +66,8 @@ public class MenuService implements Serializable {
      * @param username the operator the call is made on behalf of
      */
     public void reserve(InventoryReservationRequestDto request, String username) {
-        RestAPIResponse response = restClientService
-                .post(username, menuProperties.getInventoryReserve(), Mono.just(request),
-                        InventoryReservationRequestDto.class)
-                .block();
-        if (response == null) {
-            throw new BusinessBadRequestException("exception.inventory.reserve.unavailable", null);
-        }
+        restClientService.postVoid(username, menuProperties.getInventoryReserve(),
+                Mono.just(request), InventoryReservationRequestDto.class).block();
     }
 
     /**
@@ -95,12 +78,7 @@ public class MenuService implements Serializable {
      */
     public void commitInventory(String orderNo, String username) {
         String url = String.format(menuProperties.getInventoryCommit(), encode(orderNo));
-        RestAPIResponse response = restClientService
-                .post(username, url, Mono.empty(), Object.class)
-                .block();
-        if (response == null) {
-            throw new BusinessBadRequestException("exception.inventory.commit.unavailable", null);
-        }
+        restClientService.postVoid(username, url, Mono.empty(), Object.class).block();
     }
 
     /**
@@ -126,12 +104,29 @@ public class MenuService implements Serializable {
         if (batchNo != null) {
             url = url + "?batchNo=" + batchNo;
         }
-        RestAPIResponse response = restClientService
-                .post(username, url, Mono.empty(), Object.class)
-                .block();
-        if (response == null) {
-            throw new BusinessBadRequestException("exception.inventory.release.unavailable", null);
-        }
+        restClientService.postVoid(username, url, Mono.empty(), Object.class).block();
+    }
+
+    /**
+     * Resolves product names, images, orderable SKUs and tier prices for
+     * recommendation candidates.
+     *
+     * @param storeId    the store whose tier and stock apply
+     * @param productIds candidate product ids
+     * @param username   the operator the call is made on behalf of
+     * @return the resolved products, or an empty list when menu rejects or is down
+     */
+    public List<RecommendationProductDto> resolveRecommendationProducts(
+            Integer storeId, List<Integer> productIds, String username) {
+        ResolveProductsRequestDto request = new ResolveProductsRequestDto();
+        request.setStoreId(storeId);
+        request.setProductIds(productIds);
+        return restClientService
+                .postData(username, menuProperties.getRecommendationResolve(), Mono.just(request),
+                        ResolveProductsRequestDto.class,
+                        new TypeReference<List<RecommendationProductDto>>() { })
+                .blockOptional()
+                .orElseGet(List::of);
     }
 
     private static String encode(String value) {

@@ -1,13 +1,9 @@
 package com.harmoni.pos.order.business.service.menu;
 
-import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.harmoni.pos.order.business.service.rest.RestClientService;
 import com.harmoni.pos.order.config.MenuProperties;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
-import com.harmoni.pos.order.http.response.RestAPIResponse;
 import com.harmoni.pos.order.model.dto.pricing.PromotionPriceRequestDto;
 import com.harmoni.pos.order.model.dto.pricing.PromotionPriceResponseDto;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +12,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
 import java.io.Serializable;
-import java.util.Optional;
 
 /**
  * Client for the menu service's promotion endpoints.
@@ -39,10 +34,6 @@ public class PromotionMenuService implements Serializable {
     private final RestClientService restClientService;
     private final MenuProperties menuProperties;
 
-    private final ObjectMapper objectMapper = new ObjectMapper()
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-            .configure(JsonParser.Feature.ALLOW_UNQUOTED_FIELD_NAMES, true);
-
     /**
      * Prices a basket of sale lines against the live promotion catalogue.
      * <p>
@@ -59,13 +50,11 @@ public class PromotionMenuService implements Serializable {
     public PromotionPriceResponseDto price(PromotionPriceRequestDto request, String username) {
         String url = UriComponentsBuilder.fromHttpUrl(menuProperties.getPromotionPriceInternal()).toUriString();
 
-        RestAPIResponse restAPIResponse = restClientService.post(username, url, Mono.just(request),
-                PromotionPriceRequestDto.class).block();
-
-        return Optional.ofNullable(restAPIResponse)
-                .map(response -> objectMapper.convertValue(response.getData(),
-                        new TypeReference<PromotionPriceResponseDto>() {
-                        }))
-                .orElseThrow(() -> new BusinessBadRequestException("exception.promotionPrice.unavailable", null));
+        return restClientService.postData(username, url, Mono.just(request),
+                        PromotionPriceRequestDto.class,
+                        new TypeReference<PromotionPriceResponseDto>() { })
+                .blockOptional()
+                .orElseThrow(() -> new BusinessBadRequestException(
+                        "exception.promotionPrice.unavailable", null));
     }
 }

@@ -51,4 +51,10 @@ public class MenuProperties {
      * Internal menu endpoint that releases the reservations for a failed or voided order.
      */
     private String inventoryRelease;
+
+    /**
+     * Internal menu endpoint that resolves product details and stock for
+     * recommendation candidates.
+     */
+    private String recommendationResolve;
 }

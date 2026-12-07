@@ -3,7 +3,6 @@ package com.harmoni.pos.order.business.service.menu;
 import com.harmoni.pos.order.business.service.rest.RestClientService;
 import com.harmoni.pos.order.config.MenuProperties;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
-import com.harmoni.pos.order.http.response.RestAPIResponse;
 import com.harmoni.pos.order.model.dto.CustomizationGroupSelectionDto;
 import com.harmoni.pos.order.model.dto.CustomizationOptionSelectionDto;
 import com.harmoni.pos.order.model.dto.ValidateOrderItemRequestDto;
@@ -13,6 +12,7 @@ import com.harmoni.pos.order.model.dto.ValidatedCustomizationDto;
 import com.harmoni.pos.order.model.dto.ValidatedOrderItemDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.core.type.TypeReference;
 import org.mockito.ArgumentCaptor;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Mono;
@@ -94,9 +94,9 @@ class MenuServiceValidationTest {
         ValidateOrderItemsResponseDto expected = new ValidateOrderItemsResponseDto();
         expected.setValid(true);
         expected.setItems(List.of(confirmedLine()));
-        when(restClientService.post(eq("u"), anyString(), any(Publisher.class),
-                eq(ValidateOrderItemsRequestDto.class)))
-                .thenReturn(Mono.just(RestAPIResponse.builder().data(expected).build()));
+        when(restClientService.postData(eq("u"), anyString(), any(Publisher.class),
+                eq(ValidateOrderItemsRequestDto.class), any(TypeReference.class)))
+                .thenReturn(Mono.just(expected));
 
         ValidateOrderItemsResponseDto out = menuService.validateOrderItems(request(), "u");
 
@@ -106,46 +106,8 @@ class MenuServiceValidationTest {
         assertEquals("Kopi Gula Aren", line.getProductName());
         assertEquals(0, new BigDecimal("20000").compareTo(line.getSkuPrice()));
         assertEquals("Large", line.getCustomizations().get(0).getOptionName());
-        verify(restClientService).post(eq("u"), contains("/internal/v1/menu/validate-order-items"),
-                any(Publisher.class), eq(ValidateOrderItemsRequestDto.class));
-    }
-
-    /**
-     * The answer arrives inside the envelope's data field as untyped JSON, the same way every
-     * other menu call's does. This is the one place that could quietly turn every price into
-     * a null, so it is checked rather than assumed.
-     */
-    @Test
-    void validateOrderItems_shouldReadTheAnswerOutOfTheEnvelopesUntypedData() {
-        Map<String, Object> data = Map.of(
-                "valid", true,
-                "items", List.of(Map.of(
-                        "productId", 10,
-                        "productName", "Kopi Gula Aren",
-                        "categoryId", 5,
-                        "categoryName", "Kopi",
-                        "skuId", 20,
-                        "skuName", "Large",
-                        "skuPrice", 20000,
-                        "quantity", 2,
-                        "customizations", List.of(Map.of(
-                                "customizationOptionId", 101,
-                                "customizationId", 1,
-                                "customizationName", "Size",
-                                "optionName", "Large",
-                                "price", 1500,
-                                "quantity", 3)))));
-        when(restClientService.post(anyString(), anyString(), any(Publisher.class),
-                eq(ValidateOrderItemsRequestDto.class)))
-                .thenReturn(Mono.just(RestAPIResponse.builder().data(data).build()));
-
-        ValidateOrderItemsResponseDto out = menuService.validateOrderItems(request(), "u");
-
-        ValidatedOrderItemDto line = out.getItems().get(0);
-        assertEquals(0, new BigDecimal("20000").compareTo(line.getSkuPrice()));
-        assertEquals(0, new BigDecimal("1500").compareTo(line.getCustomizations().get(0).getPrice()));
-        assertEquals(2, line.getQuantity());
-        assertEquals(3, line.getCustomizations().get(0).getQuantity());
+        verify(restClientService).postData(eq("u"), contains("/internal/v1/menu/validate-order-items"),
+                any(Publisher.class), eq(ValidateOrderItemsRequestDto.class), any(TypeReference.class));
     }
 
     @Test
@@ -154,9 +116,9 @@ class MenuServiceValidationTest {
         expected.setValid(true);
         expected.setItems(List.of(confirmedLine()));
         ArgumentCaptor<Publisher<?>> captor = ArgumentCaptor.forClass(Publisher.class);
-        when(restClientService.post(anyString(), anyString(), captor.capture(),
-                eq(ValidateOrderItemsRequestDto.class)))
-                .thenReturn(Mono.just(RestAPIResponse.builder().data(expected).build()));
+        when(restClientService.postData(anyString(), anyString(), captor.capture(),
+                eq(ValidateOrderItemsRequestDto.class), any(TypeReference.class)))
+                .thenReturn(Mono.just(expected));
 
         menuService.validateOrderItems(request(), "u");
 
@@ -170,8 +132,8 @@ class MenuServiceValidationTest {
 
     @Test
     void validateOrderItems_shouldThrowRatherThanTreatAnUnreachableMenuAsAnEmptyBasket() {
-        when(restClientService.post(anyString(), anyString(), any(Publisher.class),
-                eq(ValidateOrderItemsRequestDto.class)))
+        when(restClientService.postData(anyString(), anyString(), any(Publisher.class),
+                eq(ValidateOrderItemsRequestDto.class), any(TypeReference.class)))
                 .thenReturn(Mono.empty());
 
         BusinessBadRequestException thrown = assertThrows(BusinessBadRequestException.class,
@@ -182,9 +144,9 @@ class MenuServiceValidationTest {
 
     @Test
     void validateOrderItems_shouldThrowWhenTheMenuRepliesWithNoData() {
-        when(restClientService.post(anyString(), anyString(), any(Publisher.class),
-                eq(ValidateOrderItemsRequestDto.class)))
-                .thenReturn(Mono.just(RestAPIResponse.builder().build()));
+        when(restClientService.postData(anyString(), anyString(), any(Publisher.class),
+                eq(ValidateOrderItemsRequestDto.class), any(TypeReference.class)))
+                .thenReturn(Mono.empty());
 
         BusinessBadRequestException thrown = assertThrows(BusinessBadRequestException.class,
                 () -> menuService.validateOrderItems(request(), "u"));

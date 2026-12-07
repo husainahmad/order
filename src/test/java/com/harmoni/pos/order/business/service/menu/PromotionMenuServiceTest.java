@@ -1,9 +1,9 @@
 package com.harmoni.pos.order.business.service.menu;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.harmoni.pos.order.business.service.rest.RestClientService;
 import com.harmoni.pos.order.config.MenuProperties;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
-import com.harmoni.pos.order.http.response.RestAPIResponse;
 import com.harmoni.pos.order.model.dto.pricing.PromotionPriceRequestDto;
 import com.harmoni.pos.order.model.dto.pricing.PromotionPriceResponseDto;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,21 +37,23 @@ class PromotionMenuServiceTest {
     @Test
     void price_shouldCallTokenlessPostWithUsernameAndMapResponse() {
         PromotionPriceRequestDto request = new PromotionPriceRequestDto();
-        RestAPIResponse response = RestAPIResponse.builder().data(new PromotionPriceResponseDto()).build();
+        PromotionPriceResponseDto response = new PromotionPriceResponseDto();
 
-        when(restClientService.post(eq("u"), anyString(), any(Publisher.class), eq(PromotionPriceRequestDto.class)))
+        when(restClientService.postData(eq("u"), anyString(), any(Publisher.class),
+                eq(PromotionPriceRequestDto.class), any(TypeReference.class)))
                 .thenReturn(Mono.just(response));
 
         PromotionPriceResponseDto out = promotionMenuService.price(request, "u");
         assertNotNull(out);
-        verify(restClientService).post(eq("u"), contains("/internal/v1/promotion/price"), any(Publisher.class),
-                eq(PromotionPriceRequestDto.class));
+        verify(restClientService).postData(eq("u"), contains("/internal/v1/promotion/price"),
+                any(Publisher.class), eq(PromotionPriceRequestDto.class), any(TypeReference.class));
     }
 
     @Test
     void price_shouldThrowIfTheMenuServiceReturnsNothing() {
         PromotionPriceRequestDto request = new PromotionPriceRequestDto();
-        when(restClientService.post(anyString(), anyString(), any(Publisher.class), eq(PromotionPriceRequestDto.class)))
+        when(restClientService.postData(anyString(), anyString(), any(Publisher.class),
+                eq(PromotionPriceRequestDto.class), any(TypeReference.class)))
                 .thenReturn(Mono.empty());
 
         assertThrows(BusinessBadRequestException.class, () -> promotionMenuService.price(request, "u"));
@@ -60,8 +62,9 @@ class PromotionMenuServiceTest {
     @Test
     void price_shouldThrowWhenTheMenuRepliesWithoutAPrice() {
         PromotionPriceRequestDto request = new PromotionPriceRequestDto();
-        when(restClientService.post(anyString(), anyString(), any(Publisher.class), eq(PromotionPriceRequestDto.class)))
-                .thenReturn(Mono.just(RestAPIResponse.builder().build()));
+        when(restClientService.postData(anyString(), anyString(), any(Publisher.class),
+                eq(PromotionPriceRequestDto.class), any(TypeReference.class)))
+                .thenReturn(Mono.empty());
 
         assertThrows(BusinessBadRequestException.class, () -> promotionMenuService.price(request, "u"));
     }

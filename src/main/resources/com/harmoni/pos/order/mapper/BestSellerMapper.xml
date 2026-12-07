@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.harmoni.pos.order.mapper.BestSellerMapper">
+
+  <select id="selectBestSellers" resultType="com.harmoni.pos.order.model.dto.BestSellerProductDto">
+    SELECT
+      detail.product_id AS productId,
+      COALESCE(SUM(sku_qty.quantity_sold), 0) AS units,
+      COALESCE(SUM(detail.amount), 0) AS revenue
+    FROM order_details detail
+    JOIN orders o ON o.id = detail.order_id
+    LEFT JOIN (
+      SELECT order_detail_id, SUM(quantity) AS quantity_sold
+      FROM order_detail_skus
+      GROUP BY order_detail_id
+    ) sku_qty ON sku_qty.order_detail_id = detail.id
+    WHERE o.status = 'PAID'
+      AND o.store_id = #{storeId}
+      AND o.created_at &gt;= #{start}
+      AND o.created_at &lt;= #{end}
+      AND detail.product_id IS NOT NULL
+    GROUP BY detail.product_id
+    ORDER BY units DESC, revenue DESC
+    LIMIT #{limit}
+  </select>
+
+</mapper>

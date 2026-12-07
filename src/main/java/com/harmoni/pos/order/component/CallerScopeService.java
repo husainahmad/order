@@ -2,8 +2,8 @@ package com.harmoni.pos.order.component;
 
 import com.harmoni.pos.order.business.service.rest.RestClientService;
 import com.harmoni.pos.order.config.MenuProperties;
-import com.harmoni.pos.order.http.response.RestAPIResponse;
 import lombok.RequiredArgsConstructor;
+import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -49,10 +49,12 @@ public class CallerScopeService {
             return CallerScope.global();
         }
         try {
-            RestAPIResponse response = restClientService
-                    .get(username == null ? "" : username, menuProperties.getScopeStores())
-                    .block();
-            if (response != null && response.getData() instanceof Map<?, ?> data) {
+            Map<String, Object> data = restClientService
+                    .getData(username == null ? "" : username, menuProperties.getScopeStores(),
+                            new TypeReference<Map<String, Object>>() { })
+                    .blockOptional()
+                    .orElse(null);
+            if (data != null) {
                 if (Boolean.TRUE.equals(data.get("global"))) {
                     return CallerScope.global();
                 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.harmoni.pos.order.mapper.RecommendationMapper">
+
+  <select id="selectCoPurchased" resultType="com.harmoni.pos.order.model.recommendation.RecommendationCandidate">
+    SELECT related.product_id AS productId,
+           COUNT(*) AS occurrences
+    FROM order_details base
+    JOIN orders o ON o.id = base.order_id
+    JOIN order_details related ON related.order_id = base.order_id
+                               AND related.product_id &lt;&gt; base.product_id
+    WHERE o.store_id = #{storeId}
+      AND o.status = 'PAID'
+      AND o.created_at &gt;= #{since}
+      AND base.product_id IN
+      <foreach item="id" collection="productIds" open="(" separator="," close=")">
+        #{id}
+      </foreach>
+      AND related.product_id IS NOT NULL
+    GROUP BY related.product_id
+    ORDER BY occurrences DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="selectCustomerFavorites" resultType="com.harmoni.pos.order.model.recommendation.RecommendationCandidate">
+    SELECT detail.product_id AS productId,
+           COUNT(*) AS occurrences
+    FROM orders o
+    JOIN order_details detail ON detail.order_id = o.id
+    WHERE o.customer_id = #{customerId}
+      AND o.store_id = #{storeId}
+      AND o.status = 'PAID'
+      AND o.created_at &gt;= #{since}
+      AND detail.product_id IS NOT NULL
+    GROUP BY detail.product_id
+    ORDER BY occurrences DESC
+    LIMIT #{limit}
+  </select>
+
+</mapper>
