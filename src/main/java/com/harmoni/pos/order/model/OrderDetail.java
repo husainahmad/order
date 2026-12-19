@@ -46,4 +46,10 @@ public class OrderDetail {
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<OrderDetailCustomization> customizations;
+
+    /**
+     * Combo component selections chosen on this detail, when the product is a combo.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<OrderDetailComboSelection> comboSelections;
 }

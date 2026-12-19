@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.harmoni.pos.order.mapper.OrderDetailComboSelectionMapper">
+
+  <resultMap id="BaseResultMap" type="com.harmoni.pos.order.model.OrderDetailComboSelection">
+    <id column="odcs_id" jdbcType="BIGINT" property="id" />
+    <result column="odcs_order_detail_id" jdbcType="INTEGER" property="orderDetailId" />
+    <result column="odcs_order_detail_sku_id" jdbcType="INTEGER" property="orderDetailSkuId" />
+    <result column="odcs_group_id" jdbcType="INTEGER" property="groupId" />
+    <result column="odcs_group_name" jdbcType="VARCHAR" property="groupName" />
+    <result column="odcs_component_product_id" jdbcType="INTEGER" property="componentProductId" />
+    <result column="odcs_component_product_name" jdbcType="VARCHAR" property="componentProductName" />
+    <result column="odcs_component_sku_id" jdbcType="INTEGER" property="componentSkuId" />
+    <result column="odcs_component_sku_name" jdbcType="VARCHAR" property="componentSkuName" />
+    <result column="odcs_quantity" jdbcType="INTEGER" property="quantity" />
+    <result column="odcs_extra_charge" jdbcType="DECIMAL" property="extraCharge" />
+    <result column="odcs_created_at" jdbcType="TIMESTAMP" property="createdAt" />
+    <result column="odcs_updated_at" jdbcType="TIMESTAMP" property="updatedAt" />
+    <result column="odcs_deleted_at" jdbcType="TIMESTAMP" property="deletedAt" />
+  </resultMap>
+
+  <sql id="Base_Column_List">
+    odcs.id as odcs_id,
+    odcs.order_detail_id as odcs_order_detail_id,
+    odcs.order_detail_sku_id as odcs_order_detail_sku_id,
+    odcs.group_id as odcs_group_id,
+    odcs.group_name as odcs_group_name,
+    odcs.component_product_id as odcs_component_product_id,
+    odcs.component_product_name as odcs_component_product_name,
+    odcs.component_sku_id as odcs_component_sku_id,
+    odcs.component_sku_name as odcs_component_sku_name,
+    odcs.quantity as odcs_quantity,
+    odcs.extra_charge as odcs_extra_charge,
+    odcs.created_at as odcs_created_at,
+    odcs.updated_at as odcs_updated_at,
+    odcs.deleted_at as odcs_deleted_at
+  </sql>
+
+  <insert id="insertBulk" useGeneratedKeys="true" keyProperty="id">
+    insert into order_detail_combo_selections
+    (order_detail_id, order_detail_sku_id, group_id, group_name,
+     component_product_id, component_product_name, component_sku_id, component_sku_name,
+     quantity, extra_charge, created_at, updated_at, deleted_at)
+    values
+    <foreach collection="list" item="row" separator=",">
+      (#{row.orderDetailId,jdbcType=INTEGER}, #{row.orderDetailSkuId,jdbcType=INTEGER},
+       #{row.groupId,jdbcType=INTEGER}, #{row.groupName,jdbcType=VARCHAR},
+       #{row.componentProductId,jdbcType=INTEGER}, #{row.componentProductName,jdbcType=VARCHAR},
+       #{row.componentSkuId,jdbcType=INTEGER}, #{row.componentSkuName,jdbcType=VARCHAR},
+       #{row.quantity,jdbcType=INTEGER}, #{row.extraCharge,jdbcType=DECIMAL},
+       #{row.createdAt,jdbcType=TIMESTAMP}, #{row.updatedAt,jdbcType=TIMESTAMP},
+       #{row.deletedAt,jdbcType=TIMESTAMP})
+    </foreach>
+  </insert>
+
+  <select id="selectByOrderDetailIds" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />
+    from order_detail_combo_selections odcs
+    where odcs.order_detail_id in
+    <foreach collection="orderDetailIds" item="orderDetailId" open="(" separator="," close=")">
+      #{orderDetailId,jdbcType=INTEGER}
+    </foreach>
+      and odcs.deleted_at is null
+    order by odcs.order_detail_id asc, odcs.order_detail_sku_id asc, odcs.id asc
+  </select>
+</mapper>

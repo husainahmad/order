@@ -64,13 +64,14 @@ All tables live in `db-harmoni-pos-transaction`.
 | `order_detail_skus` | SKU lines under a detail, with quantity, price, amount, `discount_amount` |
 | `order_detail_customizations` | Customization groups chosen on a line |
 | `order_detail_customization_options` | Selected options, quantity, price, amount |
+| `order_detail_combo_selections` | Combo component selections per SKU line (group/component names, qty, extra charge) |
 | `order_item_discounts` | Promotion audit rows per SKU line (promotion code/name snapshotted) |
 | `order_payments` | Payment rows for an order |
 | `order_customers` | Customer snapshot per order (name/phone at sale time) |
 
 `orders.status` is an enum: `PENDING`, `CONFIRMED`, `PAID`, `VOID`.
 
-The `sql/` directory holds hand-applied migrations (`001`–`012`). There is no
+The `sql/` directory holds hand-applied migrations (`001`–`016`). There is no
 migration tool; run them in order against `db-harmoni-pos-transaction`.
 
 ## Order lifecycle
@@ -234,7 +235,7 @@ per environment.
 ## Running locally
 
 ```bash
-# 1. Create db-harmoni-pos-transaction and apply sql/001..012 in order
+# 1. Create db-harmoni-pos-transaction and apply sql/001..016 in order
 # 2. Build
 ./mvnw -DskipTests package
 

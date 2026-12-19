@@ -37,4 +37,9 @@ public class ValidateOrderItemRequestDto {
      * The chosen customization groups and their options.
      */
     private List<CustomizationGroupSelectionDto> customizations = new ArrayList<>();
+
+    /**
+     * Combo component selections for COMBO products. Empty for simple products.
+     */
+    private List<ComboGroupSelectionDto> comboSelections = new ArrayList<>();
 }

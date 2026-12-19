@@ -4,6 +4,7 @@ import com.harmoni.pos.order.business.service.menu.MenuService;
 import com.harmoni.pos.order.exception.BusinessBadRequestException;
 import com.harmoni.pos.order.mapper.OrderDetailMapper;
 import com.harmoni.pos.order.model.OrderDetail;
+import com.harmoni.pos.order.model.OrderDetailComboSelection;
 import com.harmoni.pos.order.model.OrderDetailSku;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
 import com.harmoni.pos.order.model.OrderDetailCustomizationOption;
@@ -37,6 +38,7 @@ public class OrderDetailServiceImpl implements OrderDetailService {
     private final MenuService menuService;
     private final OrderDetailSkuService orderDetailSkuService;
     private final OrderDetailCustomizationService orderDetailCustomizationService;
+    private final OrderDetailComboSelectionService orderDetailComboSelectionService;
 
     /**
      * Deletes an order detail by its primary key.
@@ -71,6 +73,7 @@ public class OrderDetailServiceImpl implements OrderDetailService {
 
         List<OrderDetailSku> orderDetailSkus = new ArrayList<>();
         List<OrderDetailCustomization> customizations = new ArrayList<>();
+        List<OrderDetailComboSelection> comboSelections = new ArrayList<>();
         Date now = new Date(System.currentTimeMillis());
         for (OrderDetail orderDetail : orderDetails) {
             orderDetail.setCreatedAt(now);
@@ -79,6 +82,13 @@ public class OrderDetailServiceImpl implements OrderDetailService {
                     customization.setOrderDetailId(orderDetail.getId());
                     customization.setCreatedAt(now);
                     customizations.add(customization);
+                }
+            }
+            if (!ObjectUtils.isEmpty(orderDetail.getComboSelections())) {
+                for (OrderDetailComboSelection selection : orderDetail.getComboSelections()) {
+                    selection.setOrderDetailId(orderDetail.getId());
+                    selection.setCreatedAt(now);
+                    comboSelections.add(selection);
                 }
             }
             for (OrderDetailSku orderDetailSku : orderDetail.getOrderDetailSkus()) {
@@ -97,6 +107,12 @@ public class OrderDetailServiceImpl implements OrderDetailService {
             }
         }
         orderDetailCustomizationService.record(customizations);
+        for (OrderDetailComboSelection selection : comboSelections) {
+            if (selection.getOrderDetailSku() != null) {
+                selection.setOrderDetailSkuId(selection.getOrderDetailSku().getId());
+            }
+        }
+        orderDetailComboSelectionService.record(comboSelections);
     }
 
 
@@ -113,26 +129,12 @@ public class OrderDetailServiceImpl implements OrderDetailService {
     }
 
     /**
-     * Populates a list of {@link OrderDetail} objects from the given DTOs, taking every
-     * name and price from the menu service's answer.
-     * <p>
-     * The basket is sent to the menu service in one request and comes back confirmed, so
-     * nothing printed on the receipt originates in the request: the product, category, SKU
-     * and customization names, and the prices at this store's tier, are all read from the
-     * catalogue. The client contributes ids, counts and quantities, and nothing it could
-     * profit from.
-     * <p>
-     * What this service still does is the arithmetic, because it is the side that knows how
-     * the line combines: a customization's charge is its per unit price times how many were
-     * chosen times how many units of the line were ordered, and the line amount is that
-     * added to the SKU price times the quantity. The menu service prices the parts and
-     * deliberately does not total them.
+     * Populates a list of {@link OrderDetail} from the provided DTOs, store ID, and username.
      *
-     * @param orderDetailDtos list of order detail DTOs
-     * @param storeId         the store the sale is being made at, which decides the tier
-     * @param username        username forwarded to the menu service
-     * @return a list of populated {@link OrderDetail} entities
-     * @throws BusinessBadRequestException if the menu service did not confirm the basket
+     * @param orderDetailDtos the list of order detail DTOs
+     * @param storeId         the store ID
+     * @param username        the username of the requester
+     * @return a list of populated order details
      */
     @Override
     public List<OrderDetail> populateOrderDetail(List<OrderDetailDto> orderDetailDtos, Integer storeId,
@@ -208,19 +210,12 @@ public class OrderDetailServiceImpl implements OrderDetailService {
     }
 
     /**
-     * Rebuilds the order lines from the confirmed answer.
-     * <p>
-     * Confirmed lines are matched back to requests position by position, because the menu
-     * service answers with one entry per line, in the order they were sent, and a basket may
-     * legitimately order the same product and SKU twice. The ids are checked on the way
-     * through anyway: a reordered or short answer would otherwise be recorded against the
-     * wrong line, which on a receipt means the wrong price next to the wrong name.
+     * Builds the product level order details from the confirmed SKU lines.
      *
-     * @param orderDetailDtos the incoming basket, in the order it was sent
-     * @param requested       the flattened lines the request was built from
-     * @param confirmed       the menu service's confirmed lines
-     * @return the populated order lines
-     * @throws BusinessBadRequestException if the answer does not line up with the request
+     * @param orderDetailDtos the original request, to copy remarks from
+     * @param requested       the flattened lines that were sent to the menu service
+     * @param confirmed       the menu service's answer about each line
+     * @return one {@link OrderDetail} per product, each holding its confirmed SKU lines
      */
     private static List<OrderDetail> assemble(List<OrderDetailDto> orderDetailDtos, List<RequestedLine> requested,
                                               List<ValidatedOrderItemDto> confirmed) {
@@ -264,7 +259,7 @@ public class OrderDetailServiceImpl implements OrderDetailService {
      * @return the populated product line
      */
     private static OrderDetail toOrderDetail(List<ConfirmedLine> lines) {
-        ValidatedOrderItemDto product = lines.get(0).answer();
+        ValidatedOrderItemDto product = lines.getFirst().answer();
 
         List<OrderDetailSku> skus = new ArrayList<>(lines.size());
         BigDecimal amount = BigDecimal.ZERO;
@@ -289,6 +284,17 @@ public class OrderDetailServiceImpl implements OrderDetailService {
         }
         List<OrderDetailCustomization> merged = mergeCustomizationsPerSku(customizations);
 
+        List<OrderDetailComboSelection> comboSelections = new ArrayList<>();
+        for (int index = 0; index < lines.size(); index++) {
+            ConfirmedLine line = lines.get(index);
+            OrderDetailSku sku = skus.get(index);
+            for (OrderDetailComboSelection selection : toComboSelections(
+                    line.answer().getComboSelections())) {
+                selection.setOrderDetailSku(sku);
+                comboSelections.add(selection);
+            }
+        }
+
         BigDecimal surchargeTotal = merged.stream()
                 .filter(g -> g.getOptions() != null)
                 .flatMap(g -> g.getOptions().stream())
@@ -301,9 +307,10 @@ public class OrderDetailServiceImpl implements OrderDetailService {
                 .setProductName(product.getProductName())
                 .setCategoryId(product.getCategoryId())
                 .setCategoryName(product.getCategoryName())
-                .setRemark(lines.get(0).line().orderDetailDto().getRemark())
+                .setRemark(lines.getFirst().line().orderDetailDto().getRemark())
                 .setOrderDetailSkus(skus)
                 .setCustomizations(merged.isEmpty() ? null : merged)
+                .setComboSelections(comboSelections.isEmpty() ? null : comboSelections)
                 .setAmount(amount.add(surchargeTotal));
     }
 
@@ -323,7 +330,11 @@ public class OrderDetailServiceImpl implements OrderDetailService {
         // name has always been resolved this way; the SKU name used to be taken from the
         // client and stored, which meant a client could label a line anything and have it
         // printed that way on the receipt.
-        BigDecimal price = zeroIfNull(answer.getSkuPrice());
+        // The menu service returns the authoritative unit price on the line, which
+        // for a combo includes its component extra charges. Older responses only
+        // carried skuPrice, so fall back to it when unitPrice is absent.
+        BigDecimal price = zeroIfNull(answer.getUnitPrice() != null
+                ? answer.getUnitPrice() : answer.getSkuPrice());
         int quantity = answer.getQuantity() == null ? line.skuDto().getQuantity() : answer.getQuantity();
 
         OrderDetailSku orderDetailSku = new OrderDetailSku()
@@ -360,8 +371,8 @@ public class OrderDetailServiceImpl implements OrderDetailService {
                 .map(entry -> {
                     List<ValidatedCustomizationDto> choices = entry.getValue();
                     OrderDetailCustomization group = new OrderDetailCustomization()
-                            .setCustomizationId(choices.get(0).getCustomizationId())
-                            .setCustomizationName(choices.get(0).getCustomizationName());
+                            .setCustomizationId(choices.getFirst().getCustomizationId())
+                            .setCustomizationName(choices.getFirst().getCustomizationName());
                     List<OrderDetailCustomizationOption> options = choices.stream()
                             .map(choice -> new OrderDetailCustomizationOption()
                                     .setCustomizationOptionsId(choice.getCustomizationOptionId())
@@ -419,6 +430,37 @@ public class OrderDetailServiceImpl implements OrderDetailService {
         return merged;
     }
 
+    /**
+     * Copies the confirmed combo component selections into the snapshot rows stored
+     * against the line. The menu service supplies the names and per unit extra charge;
+     * the line price already includes them, so no total is computed here.
+     *
+     * @param confirmed the confirmed combo selections, empty when the line is not a combo
+     * @return the snapshot rows
+     */
+    private static List<OrderDetailComboSelection> toComboSelections(
+            List<ValidatedComboSelectionDto> confirmed) {
+        if (ObjectUtils.isEmpty(confirmed)) {
+            return new ArrayList<>();
+        }
+        List<OrderDetailComboSelection> rows = new ArrayList<>(confirmed.size());
+        for (ValidatedComboSelectionDto selection : confirmed) {
+            if (selection == null) {
+                continue;
+            }
+            rows.add(new OrderDetailComboSelection()
+                    .setGroupId(selection.getGroupId())
+                    .setGroupName(selection.getGroupName())
+                    .setComponentProductId(selection.getComponentProductId())
+                    .setComponentProductName(selection.getComponentProductName())
+                    .setComponentSkuId(selection.getComponentSkuId())
+                    .setComponentSkuName(selection.getComponentSkuName())
+                    .setQuantity(selection.getQuantity() == null ? 1 : selection.getQuantity())
+                    .setExtraCharge(zeroIfNull(selection.getExtraCharge())));
+        }
+        return rows;
+    }
+
     private static BigDecimal zeroIfNull(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
     }
@@ -445,6 +487,9 @@ public class OrderDetailServiceImpl implements OrderDetailService {
             item.setCustomizations(skuDto.getCustomizations() == null
                     ? new ArrayList<>()
                     : skuDto.getCustomizations());
+            item.setComboSelections(skuDto.getComboSelections() == null
+                    ? new ArrayList<>()
+                    : skuDto.getComboSelections());
             return item;
         }
 

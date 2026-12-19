@@ -6,6 +6,7 @@ import com.harmoni.pos.order.mapper.OrderTransactionOutboxMapper;
 import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderBatch;
 import com.harmoni.pos.order.model.OrderDetail;
+import com.harmoni.pos.order.model.OrderDetailComboSelection;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
 import com.harmoni.pos.order.model.OrderDetailCustomizationOption;
 import com.harmoni.pos.order.model.OrderDetailSku;
@@ -40,6 +41,9 @@ class OrderServiceImplTest {
 
     @Mock
     private OrderDetailCustomizationService orderDetailCustomizationService;
+
+    @Mock
+    private OrderDetailComboSelectionService orderDetailComboSelectionService;
 
     @Mock
     private OrderTransactionOutboxMapper outboxMapper;
@@ -405,6 +409,43 @@ class OrderServiceImplTest {
         assertSame(regular, choices.get(1).getOrderDetailSku());
         assertEquals(9001, choices.get(0).getOrderDetailSkuId().intValue());
         assertEquals(9002, choices.get(1).getOrderDetailSkuId().intValue());
+    }
+
+    @Test
+    void selectByPrimaryKey_shouldAttachComboSelectionsToTheirDetailAndSkuLine() {
+        var comboLine = new OrderDetailSku().setId(9001).setSkuId(100).setSkuName("Paket");
+        var detail = new OrderDetail().setId(900).setOrderDetailSkus(List.of(comboLine));
+        var order = new Order().setId(7).setOrderDetails(List.of(detail));
+        when(orderMapper.selectByPrimaryKey(7)).thenReturn(order);
+        when(orderDetailCustomizationService.getByOrderDetailIds(List.of(900))).thenReturn(List.of());
+        when(orderDetailComboSelectionService.getByOrderDetailIds(List.of(900))).thenReturn(List.of(
+                new OrderDetailComboSelection().setOrderDetailId(900).setOrderDetailSkuId(9001)
+                        .setGroupId(10).setGroupName("Side")
+                        .setComponentProductId(20).setComponentProductName("Fries")
+                        .setComponentSkuId(30).setComponentSkuName("Regular")
+                        .setQuantity(2).setExtraCharge(new BigDecimal("1000"))));
+
+        Order result = orderService.selectByPrimaryKey(7);
+
+        List<OrderDetailComboSelection> selections = result.getOrderDetails().get(0).getComboSelections();
+        assertEquals(1, selections.size());
+        assertEquals("Side", selections.get(0).getGroupName());
+        assertSame(comboLine, selections.get(0).getOrderDetailSku());
+        assertEquals(9001, selections.get(0).getOrderDetailSkuId().intValue());
+    }
+
+    @Test
+    void selectByPrimaryKey_shouldStillAttachCustomizationsWhenThereAreNoComboSelections() {
+        var order = orderWithDetails(7, 900);
+        when(orderMapper.selectByPrimaryKey(7)).thenReturn(order);
+        when(orderDetailCustomizationService.getByOrderDetailIds(List.of(900)))
+                .thenReturn(List.of(customizationOn(900, 101)));
+        when(orderDetailComboSelectionService.getByOrderDetailIds(List.of(900))).thenReturn(List.of());
+
+        Order result = orderService.selectByPrimaryKey(7);
+
+        assertEquals(1, result.getOrderDetails().get(0).getCustomizations().size());
+        assertNull(result.getOrderDetails().get(0).getComboSelections());
     }
 
     @Test

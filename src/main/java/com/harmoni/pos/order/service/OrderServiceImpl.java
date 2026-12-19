@@ -7,6 +7,7 @@ import com.harmoni.pos.order.model.Order;
 import com.harmoni.pos.order.model.OrderBatch;
 import com.harmoni.pos.order.model.OrderDiscountUpdate;
 import com.harmoni.pos.order.model.OrderDetail;
+import com.harmoni.pos.order.model.OrderDetailComboSelection;
 import com.harmoni.pos.order.model.OrderDetailSku;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
 import com.harmoni.pos.order.model.OrderTransactionOutbox;
@@ -47,6 +48,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderMapper orderMapper;
     private final OrderDetailService orderDetailService;
     private final OrderDetailCustomizationService orderDetailCustomizationService;
+    private final OrderDetailComboSelectionService orderDetailComboSelectionService;
     private final OrderTransactionOutboxMapper outboxMapper;
     private final OrderBatchService orderBatchService;
 
@@ -349,12 +351,22 @@ public class OrderServiceImpl implements OrderService {
 
         List<OrderDetailCustomization> customizations =
                 orderDetailCustomizationService.getByOrderDetailIds(detailIds);
-        if (ObjectUtils.isEmpty(customizations)) {
+        List<OrderDetailComboSelection> comboSelections =
+                orderDetailComboSelectionService.getByOrderDetailIds(detailIds);
+        if (ObjectUtils.isEmpty(customizations) && ObjectUtils.isEmpty(comboSelections)) {
             return;
         }
 
-        Map<Integer, List<OrderDetailCustomization>> byDetail = customizations.stream()
-                .collect(Collectors.groupingBy(OrderDetailCustomization::getOrderDetailId));
+        Map<Integer, List<OrderDetailCustomization>> byDetail = ObjectUtils.isEmpty(customizations)
+                ? Map.of()
+                : customizations.stream()
+                        .filter(c -> c.getOrderDetailId() != null)
+                        .collect(Collectors.groupingBy(OrderDetailCustomization::getOrderDetailId));
+        Map<Integer, List<OrderDetailComboSelection>> combosByDetail = ObjectUtils.isEmpty(comboSelections)
+                ? Map.of()
+                : comboSelections.stream()
+                        .filter(c -> c.getOrderDetailId() != null)
+                        .collect(Collectors.groupingBy(OrderDetailComboSelection::getOrderDetailId));
 
         for (Order order : orders) {
             if (order == null || ObjectUtils.isEmpty(order.getOrderDetails())) {
@@ -362,15 +374,40 @@ public class OrderServiceImpl implements OrderService {
             }
             for (OrderDetail orderDetail : order.getOrderDetails()) {
                 List<OrderDetailCustomization> forDetail = byDetail.get(orderDetail.getId());
-                if (ObjectUtils.isEmpty(forDetail)) {
-                    continue;
+                if (!ObjectUtils.isEmpty(forDetail)) {
+                    // Each choice names the SKU line it was made on, so hang it back on that
+                    // line as well. Big (Hot) and Regular (Ice) are two groups on one product
+                    // here, and a reader that only looked at the detail would have no way to
+                    // tell which cup either belonged to.
+                    attachToSkuLines(orderDetail, forDetail);
+                    orderDetail.setCustomizations(forDetail);
                 }
-                // Each choice names the SKU line it was made on, so hang it back on that
-                // line as well. Big (Hot) and Regular (Ice) are two groups on one product
-                // here, and a reader that only looked at the detail would have no way to
-                // tell which cup either belonged to.
-                attachToSkuLines(orderDetail, forDetail);
-                orderDetail.setCustomizations(forDetail);
+                List<OrderDetailComboSelection> combosForDetail = combosByDetail.get(orderDetail.getId());
+                if (!ObjectUtils.isEmpty(combosForDetail)) {
+                    attachCombosToSkuLines(orderDetail, combosForDetail);
+                    orderDetail.setComboSelections(combosForDetail);
+                }
+            }
+        }
+    }
+
+    /**
+     * Reconnects each read combo selection to the SKU line it names, mirroring
+     * {@link #attachToSkuLines}. The persisted {@code orderDetailSkuId} is the durable
+     * link; the transient line object is set so callers can walk from a selection to
+     * its variant without another lookup.
+     */
+    private static void attachCombosToSkuLines(OrderDetail orderDetail,
+                                               List<OrderDetailComboSelection> selections) {
+        if (ObjectUtils.isEmpty(orderDetail.getOrderDetailSkus())) {
+            return;
+        }
+        Map<Integer, OrderDetailSku> skusById = orderDetail.getOrderDetailSkus().stream()
+                .filter(sku -> sku != null && sku.getId() != null)
+                .collect(Collectors.toMap(OrderDetailSku::getId, sku -> sku, (a, b) -> a));
+        for (OrderDetailComboSelection selection : selections) {
+            if (selection.getOrderDetailSkuId() != null) {
+                selection.setOrderDetailSku(skusById.get(selection.getOrderDetailSkuId()));
             }
         }
     }

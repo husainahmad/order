@@ -3,6 +3,7 @@ package com.harmoni.pos.order.service;
 import com.harmoni.pos.order.business.service.menu.MenuService;
 import com.harmoni.pos.order.mapper.OrderDetailMapper;
 import com.harmoni.pos.order.model.OrderDetail;
+import com.harmoni.pos.order.model.OrderDetailComboSelection;
 import com.harmoni.pos.order.model.OrderDetailCustomization;
 import com.harmoni.pos.order.model.OrderDetailCustomizationOption;
 import com.harmoni.pos.order.model.OrderDetailSku;
@@ -36,6 +37,9 @@ class OrderDetailServiceImplTest {
 
     @Mock
     private OrderDetailCustomizationService orderDetailCustomizationService;
+
+    @Mock
+    private OrderDetailComboSelectionService orderDetailComboSelectionService;
 
     @InjectMocks
     private OrderDetailServiceImpl orderDetailService;
@@ -72,6 +76,40 @@ class OrderDetailServiceImplTest {
         assertNotNull(sku.getCreatedAt());
         verify(orderDetailSkuService).insertBulk(List.of(sku));
         verify(orderDetailCustomizationService).record(List.of());
+        verify(orderDetailComboSelectionService).record(List.of());
+    }
+
+    @Test
+    void insertBulk_shouldRecordComboSelectionsAgainstTheDetailAndSkuLine() {
+        doAnswer(invocation -> {
+            List<OrderDetailSku> inserted = invocation.getArgument(0);
+            inserted.forEach(sku -> sku.setId(5001));
+            return null;
+        }).when(orderDetailSkuService).insertBulk(any());
+
+        var selection = new OrderDetailComboSelection()
+                .setGroupId(10)
+                .setGroupName("Side")
+                .setComponentProductId(20)
+                .setComponentProductName("Fries")
+                .setComponentSkuId(30)
+                .setComponentSkuName("Regular")
+                .setQuantity(2)
+                .setExtraCharge(new BigDecimal("1000"));
+        var sku = new OrderDetailSku().setSkuId(1);
+        var detail = new OrderDetail().setId(1).setOrderDetailSkus(List.of(sku))
+                .setComboSelections(List.of(selection.setOrderDetailSku(sku)));
+
+        orderDetailService.insertBulk(List.of(detail));
+
+        ArgumentCaptor<List<OrderDetailComboSelection>> captor = ArgumentCaptor.forClass(List.class);
+        verify(orderDetailComboSelectionService).record(captor.capture());
+        List<OrderDetailComboSelection> recorded = captor.getValue();
+        assertEquals(1, recorded.size());
+        assertEquals(1, recorded.get(0).getOrderDetailId().intValue());
+        assertEquals(5001, recorded.get(0).getOrderDetailSkuId().intValue());
+        assertEquals(10, recorded.get(0).getGroupId().intValue());
+        assertEquals("Fries", recorded.get(0).getComponentProductName());
     }
 
     @Test
@@ -481,6 +519,63 @@ class OrderDetailServiceImplTest {
 
         assertTrue(result.isEmpty());
         verify(menuService, never()).validateOrderItems(any(), anyString());
+    }
+
+    @Test
+    void populateOrderDetail_shouldSendComboSelectionsAndStoreThemPricedFromTheCatalogue() {
+        var component = new ComboComponentSelectionDto();
+        component.setComponentProductId(20);
+        component.setComponentSkuId(30);
+        component.setQuantity(2);
+        var group = new ComboGroupSelectionDto();
+        group.setGroupId(10);
+        group.setItems(List.of(component));
+
+        var skuDto = new OrderDetailSkuDto();
+        skuDto.setSkuId(100);
+        skuDto.setQuantity(1);
+        skuDto.setComboSelections(List.of(group));
+        var detailDto = new OrderDetailDto();
+        detailDto.setProductId(1);
+        detailDto.setOrderDetailSkus(List.of(skuDto));
+
+        var validatedSelection = new ValidatedComboSelectionDto();
+        validatedSelection.setGroupId(10);
+        validatedSelection.setGroupName("Side");
+        validatedSelection.setComponentProductId(20);
+        validatedSelection.setComponentProductName("Fries");
+        validatedSelection.setComponentSkuId(30);
+        validatedSelection.setComponentSkuName("Regular");
+        validatedSelection.setQuantity(2);
+        validatedSelection.setExtraCharge(new BigDecimal("1000"));
+
+        var validated = confirmedLine(1, 100, "Combo", "Paket", "20000", 1, List.of());
+        validated.setUnitPrice(new BigDecimal("22000"));
+        validated.setComboSelections(List.of(validatedSelection));
+        givenConfirmedBasket(List.of(validated));
+
+        List<OrderDetail> result = orderDetailService.populateOrderDetail(List.of(detailDto), 7, "test-user");
+
+        ArgumentCaptor<ValidateOrderItemsRequestDto> sent =
+                ArgumentCaptor.forClass(ValidateOrderItemsRequestDto.class);
+        verify(menuService).validateOrderItems(sent.capture(), eq("test-user"));
+        assertEquals(1, sent.getValue().getItems().get(0).getComboSelections().size());
+        assertEquals(10, sent.getValue().getItems().get(0).getComboSelections().get(0).getGroupId().intValue());
+        assertEquals(30, sent.getValue().getItems().get(0).getComboSelections().get(0).getItems().get(0).getComponentSkuId().intValue());
+
+        OrderDetail detail = result.get(0);
+        // The authoritative unit price includes the combo extra charge.
+        assertAmountEquals("22000", detail.getOrderDetailSkus().get(0).getPrice());
+        assertAmountEquals("22000", detail.getAmount());
+        List<OrderDetailComboSelection> recorded = detail.getComboSelections();
+        assertNotNull(recorded);
+        assertEquals(1, recorded.size());
+        assertEquals("Side", recorded.get(0).getGroupName());
+        assertEquals("Fries", recorded.get(0).getComponentProductName());
+        assertEquals("Regular", recorded.get(0).getComponentSkuName());
+        assertEquals(2, recorded.get(0).getQuantity().intValue());
+        assertAmountEquals("1000", recorded.get(0).getExtraCharge());
+        assertSame(detail.getOrderDetailSkus().get(0), recorded.get(0).getOrderDetailSku());
     }
 
     // ----------------------------------------------------------------------- fixtures

@@ -30,4 +30,15 @@ public class ValidatedOrderItemDto {
     private Integer quantity;
 
     private List<ValidatedCustomizationDto> customizations = new ArrayList<>();
+
+    /**
+     * Authoritative unit price for the line (base plus combo extras). For simple
+     * lines this matches {@code skuPrice}.
+     */
+    private BigDecimal unitPrice;
+
+    /**
+     * Validated combo component selections for COMBO products.
+     */
+    private List<ValidatedComboSelectionDto> comboSelections = new ArrayList<>();
 }

@@ -31,9 +31,12 @@ public class OrderDetailSkuDto {
     @Valid
     private List<CustomizationGroupSelectionDto> customizations = new ArrayList<>();
 
-    public OrderDetailSku toOrderDetailSku() {
-        return new OrderDetailSku()
-                .setSkuId(skuId)
-                .setQuantity(quantity);
-    }
+    /**
+     * Combo component selections for COMBO products. Empty for simple products.
+     * Only group, component product/SKU ids and quantities are accepted; names
+     * and extra charges are resolved by the menu service from the catalogue.
+     */
+    @Valid
+    private List<ComboGroupSelectionDto> comboSelections = new ArrayList<>();
+
 }
